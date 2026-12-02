@@ -10,27 +10,104 @@ It imports bpy, puts the script's folder on sys.path (the engine does
 `sys.argv.index('--')` still works, then runs the script as __main__.
 
 Point BLENDER at the wrapper in scripts/blender, not at this file.
+
+Usage:
+    BLENDER_PYTHON=/path/to/python-with-bpy scripts/blender -b --factory-startup \
+        -P engine/story.py -- stories/<name>/story.json --tier none
+
+    scripts/blender --help
+    scripts/blender --version
+
+Exit codes:
+    0  the script ran and returned normally
+    1  a failure (bpy missing for --version, or the script raised)
+    2  bad command line (no -P script given)
 """
 import os
 import runpy
 import sys
 
-script = None
-i = 1
-while i < len(sys.argv):
-    if sys.argv[i] in ("-P", "--python"):
-        script = sys.argv[i + 1]
-        i += 2
-        continue
-    i += 1
+VERSION = "1.0.0"
 
-if not script:
-    sys.exit("blender_shim: no -P script given")
+USAGE = """\
+blender_shim {version} - run a Blender script headless through the bpy module
 
-import bpy  # noqa: F401  (initialises Blender before the script runs)
+usage:
+  blender_shim -b --factory-startup -P SCRIPT.py [-- ARGS...]
+  blender_shim --help
+  blender_shim --version
 
-script = os.path.abspath(script)
-sys.path.insert(0, os.path.dirname(script))
-sys.argv = [script] + sys.argv[1:]
-print("blender_shim: bpy", bpy.app.version_string, "->", script)
-runpy.run_path(script, run_name="__main__")
+options:
+  -P, --python SCRIPT   the Python file to run (required for a real run)
+  --help, -h            show this help and exit
+  --version, -V         print this shim's version and the bpy version, exit
+
+notes:
+  SCRIPT's directory is put on sys.path first, so the engine's sibling
+  imports (`import look`, `import build`) resolve.
+  Everything after -P is handed to the script unchanged, so
+  `sys.argv.index('--')` still works.
+  The `bpy` wheel is built for one Python version only (5.3.x is cp313,
+  5.0.x is cp311); run this with the interpreter that has it, or point
+  BLENDER_PYTHON at one.
+
+examples:
+  scripts/blender -b --factory-startup -P engine/story.py -- stories/group_project/story.json --tier none
+  BLENDER_PYTHON=/tmp/v13/bin/python scripts/blender -b -P engine/story.py -- story.json --tier none
+"""
+
+
+def _say(stream, text):
+    print(text, file=stream)
+
+
+def main(argv):
+    if argv[:1] in (["-h"], ["--help"]):
+        _say(sys.stdout, USAGE.format(version=VERSION).rstrip())
+        return 0
+
+    if argv[:1] in (["-V"], ["--version"]):
+        _say(sys.stdout, "blender_shim " + VERSION)
+        try:
+            import bpy
+        except Exception as exc:  # ImportError or a missing shared library
+            _say(sys.stderr, "bpy: not installed for {} ({})".format(sys.executable, exc))
+            _say(sys.stderr, "install it with: {} -m pip install bpy".format(sys.executable))
+            return 1
+        _say(sys.stdout, "bpy " + bpy.app.version_string)
+        return 0
+
+    script = None
+    i = 0
+    while i < len(argv):
+        if argv[i] in ("-P", "--python"):
+            if i + 1 >= len(argv):
+                _say(sys.stderr, "blender_shim: {} needs a script path after it".format(argv[i]))
+                _say(sys.stderr, "run 'blender_shim --help' for usage")
+                return 2
+            script = argv[i + 1]
+            i += 2
+            continue
+        i += 1
+
+    if not script:
+        _say(sys.stderr, "blender_shim: no -P script given")
+        _say(sys.stderr, "run 'blender_shim --help' for usage")
+        return 2
+
+    if not os.path.isfile(script):
+        _say(sys.stderr, "blender_shim: script not found: {}".format(script))
+        return 2
+
+    import bpy  # noqa: F401  (initialises Blender before the script runs)
+
+    script = os.path.abspath(script)
+    sys.path.insert(0, os.path.dirname(script))
+    sys.argv = [script] + argv
+    _say(sys.stderr, "blender_shim: bpy {} -> {}".format(bpy.app.version_string, script))
+    runpy.run_path(script, run_name="__main__")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
