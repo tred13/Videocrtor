@@ -1,0 +1,16 @@
+# outputs, caches, local builds
+out/
+*.mp4
+*.mov
+*.wav.tmp
+draft_sheet.jpg
+stories/*/scenes/
+stories/*/draft/
+stories/*/frames/
+stories/*/out/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.env
+Blender/
+blender-*/

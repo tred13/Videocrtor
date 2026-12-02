@@ -1,0 +1,47 @@
+# Videocrtor — rules for the AI model
+
+You are the **writer**, not the engineer. Your entire job is to produce one file:
+
+```
+stories/<name>/story.json
+```
+
+Everything else already exists. Do not write Python, JavaScript, shell, Blender or engine code. Do not edit `engine/`. Do not rename files. Do not add dependencies.
+
+## Non-negotiable rules
+
+1. **English (US) only.** Every string is ASCII. No Arabic, no emoji, no smart quotes.
+2. **Size:** 2 to 8 scenes, each 1–30 s, total 60 s or less. Target 15–30 s.
+3. **Cast first.** Every character is declared once in the root `cast` with `name`, `shirt`, `pants`, `hair`, `hair_style`, `face`. A scene may only use those names.
+4. **Known sets only.** `set.preset` must be one of: `living_room`, `bedroom`, `kitchen`, `bathroom`, `store`, `hallway`, `school_hallway`, `classroom`, `classroom2`, `office`, `street`, `city`, `vice`, `park`, `forest`, `wasteland`, `room`.
+5. **`mood` is a music track**, one of `battle`, `cheery`, `chill`, `tense`. Any other word makes the sound mix fail.
+6. **Every spoken line** is `{"t": seconds, "who": "Name", "say": "Text", "talk": seconds}`. `talk` is 0.2–6.
+7. **Order:** beats and shots are sorted by `t`; the first shot starts at `t: 0`.
+8. **No invented assets.** `hair_style` and `face` come from `engine/library/manifest/`. If unsure, use a plain value and let the validator warn.
+9. **No new keys.** Fill the fields shown in `stories/_template/story.json`. Unknown keys are warnings, but the render can fail on them.
+
+## The loop you must run
+
+```bash
+python scripts/validate_story.py stories/<name>/story.json
+```
+
+Repeat until it prints `ACCEPT`. If it prints `REJECT` three times in a row with the same error, stop editing and copy `stories/_fallback/story.json`, then change only `title` and the `say` lines.
+
+Then, and only then, tell the human to run the Colab notebook. **You cannot render.** Rendering needs Blender on a GPU machine.
+
+## Style rules that decide whether the video looks professional
+
+- One idea per scene. One action per beat.
+- First 2 seconds must show the hook: the strongest image of the story.
+- Do not put two characters closer than 3 studs; the engine rejects overlap.
+- Faces out of frame are a gate failure: keep the person you frame near the camera target.
+- Speak in short lines (max 60 characters). Long lines break the lip-sync rhythm.
+- Never make a character hold an object that was not in the scene before.
+
+## Reference
+
+- `engine/WRITER_GUIDE.md` — how stories are written.
+- `engine/DIRECTING.md` — camera and acting timing.
+- `engine/short.schema.md` — every key the engine understands.
+- `stories/` — accepted examples; copy their shape, not their content.

@@ -1,0 +1,33 @@
+{
+  "engine": "chatterbox",
+  "language": "en-US",
+  "model_variant": "standard",
+  "reproducible": true,
+  "notes": [
+    "Chatterbox has one built-in default voice and no text-only voice design; distinct character voices come from short reference clips.",
+    "Each character keeps a fixed seed so the same voice returns in every episode.",
+    "Reference clips are not in this repository yet; add licensed or public-domain WAV files under voices/refs/."
+  ],
+  "defaults": {
+    "seed": 42,
+    "exaggeration": 0.5,
+    "cfg_weight": 0.5,
+    "temperature": 0.8
+  },
+  "characters": {
+    "Alex": {
+      "reference": "voices/refs/alex.wav",
+      "seed": 42,
+      "exaggeration": 0.55,
+      "cfg_weight": 0.5,
+      "voice_note": "young, bright, quick"
+    },
+    "Sam": {
+      "reference": "voices/refs/sam.wav",
+      "seed": 41,
+      "exaggeration": 0.45,
+      "cfg_weight": 0.6,
+      "voice_note": "low, calm, slightly smug"
+    }
+  }
+}

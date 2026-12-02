@@ -1,0 +1,143 @@
+{
+  "title": "Template Story",
+  "format": "skit",
+  "mood": "cheery",
+  "fps": 30,
+  "cast": [
+    {
+      "name": "Alex",
+      "shirt": "#2E9C9A",
+      "pants": "#1B2A35",
+      "hair": "#5A3A22",
+      "hair_style": "ponytail",
+      "face": "smile"
+    },
+    {
+      "name": "Sam",
+      "shirt": "#C4281C",
+      "pants": "#1B2A35",
+      "hair": "#E8A33D",
+      "hair_style": "spiky",
+      "face": "smug"
+    }
+  ],
+  "scenes": [
+    {
+      "set": {
+        "preset": "bedroom"
+      },
+      "seconds": 6,
+      "cast": [
+        {
+          "name": "Alex",
+          "at": [
+            -4,
+            2
+          ],
+          "yaw": 20
+        },
+        {
+          "name": "Sam",
+          "at": [
+            4,
+            2
+          ],
+          "yaw": -20
+        }
+      ],
+      "beats": [
+        {
+          "t": 0.6,
+          "who": "Alex",
+          "face": "worry",
+          "look": "Sam"
+        },
+        {
+          "t": 2.0,
+          "who": "Alex",
+          "talk": 1.4,
+          "say": "Where is my key?"
+        },
+        {
+          "t": 4.2,
+          "who": "Sam",
+          "face": "sheepish",
+          "look": "Alex",
+          "talk": 1.2,
+          "say": "No idea."
+        }
+      ],
+      "shots": [
+        {
+          "t": 0,
+          "kind": "wide",
+          "on": [
+            "Alex",
+            "Sam"
+          ],
+          "keep_two": true
+        },
+        {
+          "t": 2.0,
+          "kind": "medium",
+          "on": [
+            "Alex"
+          ]
+        },
+        {
+          "t": 4.2,
+          "kind": "medium",
+          "on": [
+            "Sam"
+          ]
+        }
+      ]
+    },
+    {
+      "set": {
+        "preset": "park",
+        "time": "day"
+      },
+      "seconds": 5,
+      "cast": [
+        {
+          "name": "Sam",
+          "at": [
+            0,
+            6
+          ],
+          "yaw": 180
+        }
+      ],
+      "beats": [
+        {
+          "t": 0.5,
+          "who": "Sam",
+          "face": "scared"
+        },
+        {
+          "t": 1.8,
+          "who": "Sam",
+          "talk": 1.6,
+          "say": "It was in my pocket."
+        }
+      ],
+      "shots": [
+        {
+          "t": 0,
+          "kind": "wide",
+          "on": [
+            "Sam"
+          ]
+        },
+        {
+          "t": 1.8,
+          "kind": "medium",
+          "on": [
+            "Sam"
+          ]
+        }
+      ]
+    }
+  ]
+}
