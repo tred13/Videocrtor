@@ -14,3 +14,12 @@ __pycache__/
 .env
 Blender/
 blender-*/
+
+# engine run artefacts
+engine/trace/
+stories/*/concat.txt
+stories/*/report.txt
+stories/*/*_sheet.jpg
+stories/*/draft/
+stories/*/sfx/
+stories/*/voice/

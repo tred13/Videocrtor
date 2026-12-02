@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Headless Blender stand-in: use scripts/blender_shim.py with the python that has bpy.
+#   export BLENDER="$PWD/scripts/blender"
+#   python3 engine/story.py stories/<name>/story.json --tier none
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+exec "${BLENDER_PYTHON:-python3}" "$here/blender_shim.py" "$@"
