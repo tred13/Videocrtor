@@ -1,8 +1,7 @@
-# poc_three -- a three.js render path, on the `three-poc` branch
+# poc_three -- a three.js render path
 
-This is a **separate render path on the `three-poc` branch of this repository**, not a
-replacement for the engine. `main`, the Blender engine and `scripts/validate_story.py` are
-untouched.
+This is a **separate render path that ships on `main` beside the engine**, not a
+replacement for it. The Blender engine and `scripts/validate_story.py` are untouched.
 
 ## Why it exists
 
@@ -72,8 +71,8 @@ up on the next run with no copy step.
 
 ## Running it on Colab
 
-Open **`colab/three_render.ipynb`** on this branch and run the cells in order. It clones the
-branch, installs Chromium through Playwright plus three.js and ffmpeg-static, renders one frame
+Open **`colab/three_render.ipynb`** and run the cells in order. It clones the repository's
+`main` branch, installs Chromium through Playwright plus three.js and ffmpeg-static, renders one frame
 as a check, then the whole story, and shows the MP4. Nothing in it installs bpy or calls the
 Blender engine.
 
