@@ -727,26 +727,22 @@ def tier(sc, name, device=None):
         sc.compositing_node_group = None
     r.resolution_x, r.resolution_y = (v // 2 for v in frame_size(sc))   # B1: half of the story frame (default 540x960)
     r.image_settings.file_format = 'PNG'
-    if name == 'draft':
-        ids = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items]
-        r.engine = 'BLENDER_WORKBENCH' if 'BLENDER_WORKBENCH' in ids else ids[0]
-        r.resolution_percentage = 50
-        sh = sc.display.shading
-        sh.light = 'STUDIO'; sh.color_type = 'TEXTURE'; sh.show_shadows = True; sh.shadow_intensity = 0.35
-        sh.show_cavity = False; sc.display.render_aa = 'FXAA'
-        if r.engine == 'BLENDER_EEVEE': sc.eevee.taa_render_samples = 8   # 5.2 headless has no Workbench -> EEVEE; 64 -> 8 samples = 3x faster, same image (R122: mean diff 0.3/255)
-        return
-    r.engine = 'CYCLES'
-    sc.cycles.use_denoising = True; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 3; sc.cycles.glossy_bounces = 3
-    r.use_persistent_data = True
-    sc.cycles.samples, r.resolution_percentage = (8, 50) if name == 'look' else (32, 100)
-    if name == 'hq':   # TRUE high quality (cloud A100s): native 1080x1920, 128 spp + denoise, motion blur, bloom on highlights
-        (r.resolution_x, r.resolution_y), r.resolution_percentage = frame_size(sc), 100
-        sc.cycles.samples = 128; sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.01
-        sc.cycles.max_bounces = 8; sc.cycles.diffuse_bounces = 4; sc.cycles.glossy_bounces = 4
-        sc.cycles.denoiser = 'OPENIMAGEDENOISE'   # the cloud driver has no OptiX libs; OIDN is GPU-agnostic
-        r.use_motion_blur = True; r.motion_blur_shutter = 0.35   # short shutter: snappy Roblox moves stay crisp, fast ones streak a little
-    if atmosphere or name == 'hq': _bloom(sc, atmosphere=atmosphere)
+    r.engine = 'CYCLES'   # the only engine this pipeline renders with: Workbench and EEVEE both need a GL context,
+    if name == 'draft':   # and a headless GPU box (Colab T4) has none, so every tier stays Cycles and starts on the GPU.
+        sc.cycles.use_denoising = True; sc.cycles.max_bounces = 2; sc.cycles.diffuse_bounces = 2; sc.cycles.glossy_bounces = 1
+        sc.cycles.samples, r.resolution_percentage = 12, 50
+        r.use_persistent_data = True
+    else:
+        sc.cycles.use_denoising = True; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 3; sc.cycles.glossy_bounces = 3
+        r.use_persistent_data = True
+        sc.cycles.samples, r.resolution_percentage = (8, 50) if name == 'look' else (32, 100)
+        if name == 'hq':   # TRUE high quality (cloud A100s): native 1080x1920, 128 spp + denoise, motion blur, bloom on highlights
+            (r.resolution_x, r.resolution_y), r.resolution_percentage = frame_size(sc), 100
+            sc.cycles.samples = 128; sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.01
+            sc.cycles.max_bounces = 8; sc.cycles.diffuse_bounces = 4; sc.cycles.glossy_bounces = 4
+            sc.cycles.denoiser = 'OPENIMAGEDENOISE'   # the cloud driver has no OptiX libs; OIDN is GPU-agnostic
+            r.use_motion_blur = True; r.motion_blur_shutter = 0.35   # short shutter: snappy Roblox moves stay crisp, fast ones streak a little
+        if atmosphere or name == 'hq': _bloom(sc, atmosphere=atmosphere)
     want = device or os.environ.get('RENDER_DEV')
     pr = bpy.context.preferences.addons['cycles'].preferences
     for dev in [want] if want else ['OPTIX', 'CUDA', 'HIP', 'METAL', 'ONEAPI']:   # auto: first GPU backend with a device

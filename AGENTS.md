@@ -30,6 +30,13 @@ Repeat until it prints `ACCEPT`. If it prints `REJECT` three times in a row with
 
 Then, and only then, tell the human to run the Colab notebook. **You cannot render.** Rendering needs Blender on a GPU machine.
 
+## Render policy
+
+- **Never render.** The human runs the Colab notebook and reports the results and errors back. Do not run `story.py` with `draft`, `look`, `mid`, `preview` or `hq`, not even one frame, and not even to "check that it works".
+- The only engine run you do is `--tier none` (gate and scene checks): it builds each scene, checks collisions and framing, and produces no image.
+- Ask first, every single time, before any render. Rendering is the human's call, not yours.
+- The renderer is **Cycles only**. Do not add an EEVEE, Workbench, Xvfb or EGL path back into the engine, and do not lower the samples or the resolution to make a render "fit" a machine.
+
 ## Style rules that decide whether the video looks professional
 
 - One idea per scene. One action per beat.
