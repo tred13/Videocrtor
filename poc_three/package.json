@@ -1,0 +1,19 @@
+{
+  "name": "videocrtor-three",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "description": "Roblox-style vertical story videos from story.json, rendered with three.js. No Blender, no bpy.",
+  "scripts": {
+    "start": "node src/serve.mjs",
+    "render": "node src/render.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}
