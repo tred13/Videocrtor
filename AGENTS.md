@@ -52,3 +52,4 @@ Then, and only then, tell the human to run the Colab notebook. **You cannot rend
 - `engine/DIRECTING.md` — camera and acting timing.
 - `engine/short.schema.md` — every key the engine understands.
 - `stories/` — accepted examples; copy their shape, not their content.
+
