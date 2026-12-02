@@ -2871,9 +2871,11 @@ def render(sc, tier, out, frames):
         key = f"{tier} {zlib.crc32(b''.join(p.read_bytes() for p in [Path(ARGS[0])] + sorted(Path(__file__).resolve().parent.glob('*.py')))):08x}"
         todo = look.todo_frames(out, fr, key)
         print(f'RENDER {tier}: {len(fr) - len(todo)} of {len(fr)} frames already on disk', flush=True)
-        for f in todo:
+        n_ = len(todo)
+        for i_, f in enumerate(todo, 1):
             sc.frame_set(f); sc.render.filepath = str(out / f'{f:04d}.png'); bpy.ops.render.render(write_still=True); k += 1
-            print(f'{tier.upper()} frame {f} done {time.time() - t0:.0f}s', flush=True)
+            el = time.time() - t0   # elapsed + eta: a 20 min cell with no number on screen is indistinguishable from a hang
+            print(f'{tier.upper()} frame {f} done {el:.0f}s | {i_}/{n_} | eta {el / i_ * (n_ - i_):.0f}s', flush=True)
         return k, time.time() - t0
     if len(fr) > 1 and fr == list(range(fr[0], fr[-1] + 1)) and '--resume' not in ARGS:   # one animation render: no per-frame re-sync
         sc.frame_start, sc.frame_end = fr[0], fr[-1]; sc.render.filepath = str(out) + '/'; sc.render.use_file_extension = True

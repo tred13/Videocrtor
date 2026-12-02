@@ -51,15 +51,28 @@ def main():
         spec['set'] = {'seed': seed, **spec.get('set', {'preset': 'classroom'})}
         (sd / 'short.json').write_text(json.dumps(spec, indent=1))
         work.append((k, sd))
+    LIVE = ('Fra:', 'Sample', 'RENDER DEVICE', 'REPORT', 'LOOK', 'frame ', 'RENDER ', 'Error', 'WARNING', 'Traceback')
+
     def run_scene(k, sd):
         if only is not None and only != k: return k, 'REPORT skipped'
-        r = subprocess.run([BL, '-b', '--factory-startup', '--offline-mode', '--python-exit-code', '1', '-P', str(E / 'build.py'), '--',
-                            str(sd / 'short.json'), '--tier', tier, *rng], capture_output=True, text=True, cwd=E)
-        (sd / 'log.txt').write_text(r.stdout + r.stderr, encoding='utf-8')
-        rep = next((l for l in r.stdout.splitlines() if l.startswith('REPORT')), f'REPORT CRASH exit {r.returncode}')
-        if r.returncode and 'CRASH' in rep:
-            rep += ' ' + ' | '.join([l for l in (r.stdout + r.stderr).splitlines() if 'Error' in l and 'HIP' not in l][-3:])
-        lk = next((l for l in r.stdout.splitlines() if l.startswith('LOOK ')), None)   # readability notes for the draft fix loop
+        t0 = time.time()
+        print(f's{k:02d} start {tier} {time.strftime("%H:%M:%S")} | progress below, full log in {sd / "log.txt"}', flush=True)
+        cmd = [BL, '-b', '--factory-startup', '--offline-mode', '--python-exit-code', '1', '-P', str(E / 'build.py'), '--',
+               str(sd / 'short.json'), '--tier', tier, *rng]
+        buf = []   # streamed, never captured: a silent Colab cell reads as a hang (22 min with no output)
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, cwd=E) as p:
+            for line in p.stdout:
+                buf.append(line)
+                if any(m in line for m in LIVE):
+                    print(f's{k:02d} {time.time() - t0:7.0f}s {line.rstrip()}', flush=True)
+            rc = p.wait()
+        out = ''.join(buf)
+        (sd / 'log.txt').write_text(out, encoding='utf-8')
+        rep = next((l for l in out.splitlines() if l.startswith('REPORT')), f'REPORT CRASH exit {rc}')
+        if rc and 'CRASH' in rep:
+            rep += ' ' + ' | '.join([l for l in out.splitlines() if 'Error' in l and 'HIP' not in l][-3:])
+        lk = next((l for l in out.splitlines() if l.startswith('LOOK ')), None)   # readability notes for the draft fix loop
+        print(f's{k:02d} end {time.time() - t0:.0f}s exit {rc}', flush=True)
         return k, rep + (f'\n     {lk}' if lk else '')
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=jobs) as ex:
