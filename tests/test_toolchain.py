@@ -61,18 +61,24 @@ def parse_pin(pin):
     return match.group(1), tuple(int(part) for part in match.group(2).rstrip(".").split("."))
 
 
-def bpy_python():
-    """An interpreter that can import bpy, or None."""
-    candidates = [os.environ.get("BLENDER_PYTHON"), sys.executable]
-    for python in candidates:
-        if not python:
-            continue
-        probe = subprocess.run(
-            [python, "-c", "import bpy"], capture_output=True, text=True,
+def stub_bpy(directory, version="5.3.0"):
+    """Write a minimal `bpy` module into `directory`, matching what the shim uses."""
+    os.makedirs(directory, exist_ok=True)
+    with open(os.path.join(directory, "bpy.py"), "w") as fh:
+        fh.write(
+            "class _App:\n"
+            "    version_string = %r\n"
+            "app = _App()\n" % version
         )
-        if probe.returncode == 0:
-            return python
-    return None
+    return directory
+
+
+def broken_bpy(directory):
+    """A `bpy` module whose import raises, as on a machine without the wheel."""
+    os.makedirs(directory, exist_ok=True)
+    with open(os.path.join(directory, "bpy.py"), "w") as fh:
+        fh.write("raise ImportError('no bpy here')\n")
+    return directory
 
 
 class NotebookToolchainTests(unittest.TestCase):
@@ -113,11 +119,8 @@ class NotebookToolchainTests(unittest.TestCase):
     def test_pinned_versions_have_a_wheel_for_their_python(self):
         import urllib.request
 
-        try:
-            with urllib.request.urlopen("https://pypi.org/pypi/bpy/json", timeout=15) as response:
-                releases = json.load(response)["releases"]
-        except Exception as exc:  # offline or blocked: rule still covered above
-            self.skipTest("PyPI metadata unavailable: %s" % exc)
+        with urllib.request.urlopen("https://pypi.org/pypi/bpy/json", timeout=15) as response:
+            releases = json.load(response)["releases"]
 
         for major, minor in ((3, 11), (3, 13)):
             operator, floor = parse_pin(pin_for(major, minor))
@@ -147,32 +150,28 @@ class ShimCliTests(unittest.TestCase):
 
     def test_help_exits_zero_without_bpy(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with open(os.path.join(tmp, "bpy.py"), "w") as fh:
-                fh.write("raise ImportError('bpy must not be imported for --help')\n")
-            env = dict(os.environ, PYTHONPATH=tmp)
+            env = dict(os.environ, PYTHONPATH=broken_bpy(tmp))
             result = self.run_shim("--help", env=env)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("usage:", result.stdout)
         self.assertIn("-P", result.stdout)
         self.assertIn("example", result.stdout.lower())
 
-    def test_version_reports_bpy_or_fails_clearly(self):
+    def test_version_prints_shim_and_bpy_version(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with open(os.path.join(tmp, "bpy.py"), "w") as fh:
-                fh.write("raise ImportError('no bpy here')\n")
-            env = dict(os.environ, PYTHONPATH=tmp)
-            missing = self.run_shim("--version", env=env)
-        self.assertEqual(missing.returncode, 1)
-        self.assertIn("bpy: not installed", missing.stderr)
-        self.assertIn("pip install bpy", missing.stderr)
+            env = dict(os.environ, PYTHONPATH=stub_bpy(tmp, "5.3.0"))
+            result = self.run_shim("--version", env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("blender_shim 1.0.0", result.stdout)
+        self.assertIn("bpy 5.3.0", result.stdout)
 
-        python = bpy_python()
-        if not python:
-            self.skipTest("no interpreter with bpy available")
-        present = self.run_shim("--version", python=python)
-        self.assertEqual(present.returncode, 0, present.stderr)
-        self.assertIn("blender_shim", present.stdout)
-        self.assertRegex(present.stdout, r"bpy \d+\.\d+")
+    def test_version_without_bpy_fails_clearly(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            env = dict(os.environ, PYTHONPATH=broken_bpy(tmp))
+            result = self.run_shim("--version", env=env)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("bpy: not installed", result.stderr)
+        self.assertIn("pip install bpy", result.stderr)
 
     def test_missing_script_is_a_usage_error(self):
         result = self.run_shim("-b", "--factory-startup")
@@ -191,22 +190,22 @@ class ShimCliTests(unittest.TestCase):
         self.assertIn("script not found", result.stderr)
 
     def test_runs_a_script_with_argv_and_sys_path(self):
-        python = bpy_python()
-        if not python:
-            self.skipTest("no interpreter with bpy available")
         with tempfile.TemporaryDirectory() as tmp:
+            stub_bpy(os.path.join(tmp, "lib"))
             script = os.path.join(tmp, "probe.py")
             out = os.path.join(tmp, "out.json")
             with open(script, "w") as fh:
                 fh.write(
                     "import json, os, sys\n"
                     "json.dump({'argv': sys.argv, 'dashdash': sys.argv.index('--'),"
-                    " 'importable': os.path.dirname(os.path.abspath(__file__)) in sys.path},"
+                    " 'importable': os.path.dirname(os.path.abspath(__file__)) in sys.path,"
+                    " 'bpy': __import__('bpy').app.version_string},"
                     " open(%r, 'w'))\n" % out
                 )
+            env = dict(os.environ, PYTHONPATH=os.path.join(tmp, "lib"))
             result = self.run_shim(
                 "-b", "--factory-startup", "-P", script, "--", "story.json", "--tier", "none",
-                python=python,
+                env=env,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             with open(out) as fh:
@@ -214,16 +213,16 @@ class ShimCliTests(unittest.TestCase):
         self.assertEqual(seen["argv"][0], script)
         self.assertEqual(seen["argv"][seen["dashdash"] + 1:], ["story.json", "--tier", "none"])
         self.assertTrue(seen["importable"], "the script's own directory must be on sys.path")
+        self.assertEqual(seen["bpy"], "5.3.0", "the shim must import bpy before the script runs")
 
     def test_script_error_is_a_failure_exit(self):
-        python = bpy_python()
-        if not python:
-            self.skipTest("no interpreter with bpy available")
         with tempfile.TemporaryDirectory() as tmp:
+            stub_bpy(os.path.join(tmp, "lib"))
             script = os.path.join(tmp, "boom.py")
             with open(script, "w") as fh:
                 fh.write("raise RuntimeError('boom')\n")
-            result = self.run_shim("-b", "-P", script, python=python)
+            env = dict(os.environ, PYTHONPATH=os.path.join(tmp, "lib"))
+            result = self.run_shim("-b", "-P", script, env=env)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("boom", result.stderr)
 
