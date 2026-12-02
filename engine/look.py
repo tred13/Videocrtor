@@ -3,7 +3,7 @@ Preset 'soft_window' = Codex cook20 lights (positions scaled by sets.K, energy x
 AgX Medium High Contrast, exposure -0.25. Tiers: draft (Workbench), look (Cycles 8 spp 50%), final (Cycles 32 spp 100%),
 hq (cloud farm look), mid / preview (the hq look on the local GPU at 50 %, 32 / 8 spp + OIDN, resumable, upscaled to 1080x1920).
 Look/final/HQ concentrate light on the cast; draft retains the base lighting and grade."""
-import os, math
+import os, math, time
 try:
     import bpy
 except ModuleNotFoundError as error:
@@ -660,10 +660,12 @@ def shafts_off_in_front(sc):
 def todo_frames(out, frames, key):
     """Local tiers render resumably: frames already in <out> from the same key (spec + engine code) are skipped, a different or
     missing key starts the folder clean, a PNG cut off mid-write (no IEND trailer) is rendered again."""
-    import shutil
     from pathlib import Path
     out = Path(out); stamp = out / 'key.txt'
-    if out.exists() and (not stamp.exists() or stamp.read_text() != key): shutil.rmtree(out)
+    if out.exists() and (not stamp.exists() or stamp.read_text() != key):   # a key change (any engine edit) must not throw away
+        keep, n_ = out.with_name(f'{out.name}.prev-{time.strftime("%Y%m%d-%H%M%S")}'), 2   # rendered frames: move aside, never delete
+        while keep.exists(): keep, n_ = keep.with_name(f'{out.name}.prev-{time.strftime("%Y%m%d-%H%M%S")}-{n_}'), n_ + 1
+        out.rename(keep); print(f'RENDER key changed: previous frames moved to {keep}', flush=True)
     out.mkdir(parents=True, exist_ok=True); stamp.write_text(key)
     def done(p):
         try:
