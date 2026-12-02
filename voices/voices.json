@@ -6,7 +6,9 @@
   "notes": [
     "Chatterbox has one built-in default voice and no text-only voice design; distinct character voices come from short reference clips.",
     "Each character keeps a fixed seed so the same voice returns in every episode.",
-    "Reference clips are not in this repository yet; add licensed or public-domain WAV files under voices/refs/."
+    "scripts/voices.py reads this table, speaks every 'say' line at its beat time, and muxes the track into the rendered video.",
+    "A character without a reference clip speaks with the built-in voice coloured by its seed/exaggeration/cfg_weight/temperature: a variation, not a different person.",
+    "Add licensed or public-domain WAV files under voices/refs/ (3-10 s of clean speech each) to give characters their own voices."
   ],
   "defaults": {
     "seed": 42,
@@ -15,19 +17,29 @@
     "temperature": 0.8
   },
   "characters": {
-    "Alex": {
-      "reference": "voices/refs/alex.wav",
+    "Mia": {
+      "reference": "voices/refs/mia.wav",
       "seed": 42,
-      "exaggeration": 0.55,
-      "cfg_weight": 0.5,
-      "voice_note": "young, bright, quick"
+      "exaggeration": 0.65,
+      "cfg_weight": 0.4,
+      "temperature": 0.85,
+      "voice_note": "young, bright, quick, easily alarmed"
     },
-    "Sam": {
-      "reference": "voices/refs/sam.wav",
+    "Leo": {
+      "reference": "voices/refs/leo.wav",
       "seed": 41,
-      "exaggeration": 0.45,
-      "cfg_weight": 0.6,
+      "exaggeration": 0.35,
+      "cfg_weight": 0.65,
+      "temperature": 0.7,
       "voice_note": "low, calm, slightly smug"
+    },
+    "Teacher": {
+      "reference": "voices/refs/teacher.wav",
+      "seed": 43,
+      "exaggeration": 0.25,
+      "cfg_weight": 0.7,
+      "temperature": 0.6,
+      "voice_note": "flat, adult, unhurried"
     }
   }
 }
