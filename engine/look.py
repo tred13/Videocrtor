@@ -754,9 +754,6 @@ def tier(sc, name, device=None):
         for d in pr.devices: d.use = d.type == dev
         if any(d.use for d in pr.devices):
             sc.cycles.device = 'GPU'
-            if dev == 'OPTIX' and name != 'hq':
-                try: sc.cycles.denoiser = 'OPTIX'   # denoise on the GPU: same quality, faster than OIDN on the CPU
-                except TypeError: pass
             print('RENDER DEVICE', dev, '|', ', '.join(d.name for d in pr.devices if d.use), flush=True)
             break
     else:
