@@ -7,7 +7,29 @@ recordings are free for any use, including commercial, with no attribution requi
 Attribution is given anyway, because a reader deserves to be named.
 
 Nothing here was synthesised, cloned from a public figure, or taken from a film or game.
-Each clip is one reader, one clean voice, normalised to -1 dBFS peak, 8.0 s, 24 kHz mono.
+Each clip is one reader, one clean voice, taken at the source's own 44.1 kHz (no downsampling:
+resampling a reference adds sample-level roughness that a voice clone then imitates), high-passed
+at 75 Hz, denoised, and normalised to -1 dBFS peak.
+
+Processing, so it can be repeated or undone:
+
+```
+ffmpeg -ss <where> -t 8 -i <source>.mp3 -vn -ac 1 -ar 44100 \
+       -af "highpass=f=75,anlmdn=s=1" <name>.wav        # voice_mid_166 also gets afftdn=nf=-30
+```
+
+These are old recordings, so a little room tone survives in every one of them. Measured noise
+floor of the quiet parts, which is what "hiss" means here:
+
+| file | noise floor | hiss you can hear |
+| --- | --- | --- |
+| `voice_mid_166.wav` | -49 dBFS | the most of the set, only in the pauses |
+| `voice_low_136.wav`, `voice_deep_102.wav` | -75 dBFS | barely |
+| the other five | -92 dBFS or lower | none |
+
+A voice reference is used to copy timbre, not to copy hiss sample by sample: the generated line is
+synthesised, so the reference's noise does not play back as-is. It can still tint the cloned voice,
+which is why the clips are cleaned rather than used raw.
 
 | file | reader | poem | measured pitch | what it sounds like | use it for |
 | --- | --- | --- | --- | --- | --- |
