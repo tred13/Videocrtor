@@ -319,7 +319,10 @@ def ass(talks, path, story=None):
             cards.append([t, t + d, c.upper(), st]); t += d
     cards.sort(key=lambda c: c[0]); lines = []
     def ass_text(s):   # { } start override blocks and a \ is their escape: plain caption text must not be parsed as tags
-        return re.sub(r'[{}\\]', ' ', str(s)).replace('\n', ' ').replace('\r', ' ')
+        s = str(s).replace('\n', ' ').replace('\r', ' ')
+        m = re.match(r'\{\\[^}]*\}', s)              # our own override block (the key-word colour) stays intact
+        head = m.group(0) if m else ''
+        return head + re.sub(r'[{}\\]', ' ', s[len(head):])
     for i, (t0, t1, c, st) in enumerate(cards):   # ONE card at a time: overlapping lines stacked two cards ("CHEY!!GETE!", R212b)
         if i + 1 < len(cards): t1 = min(t1, cards[i + 1][0])
         if t1 - t0 < (0.08 if st == 'Word' else 0.2): continue   # a cut-off card flashing for a few frames reads as a glitch

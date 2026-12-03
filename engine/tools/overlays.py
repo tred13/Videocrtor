@@ -32,10 +32,10 @@ def txt(t0, t1, style, text, pos=None, layer=2, fx=''):
 
 def word_cards(text, t0, dur, style='Word'):
     """Word-by-word cards [t0,t1,ass_text]; *key* word gets the key colour. Time per word ~ its length + 2 chars."""
-    ws = text.split(); wt = [len(w.strip('*')) + 2 for w in ws]; out, t = [], t0
+    ws = text.split(); wt = [len(w.replace('*', '')) + 2 for w in ws]; out, t = [], t0
     for w, k in zip(ws, wt):
-        d = dur * k / sum(wt); key = w.startswith('*') and w.endswith('*') and len(w) > 2
-        w = w.strip('*').upper(); out.append([t, t + d, rf'{{\c{KEY}}}{w}' if key else w]); t += d
+        d = dur * k / sum(wt); key = w.startswith('*') and '*' in w[1:] and len(w) > 2
+        w = w.replace('*', '').upper(); out.append([t, t + d, rf'{{\c{KEY}}}{w}' if key else w]); t += d
     return out
 
 
