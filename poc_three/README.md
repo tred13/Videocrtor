@@ -77,3 +77,10 @@ as a check, then the whole story, and shows the MP4. Nothing in it installs bpy 
 Blender engine.
 
 Rendering is run by the human in Colab; this folder does not ship rendered output.
+
+## The engine's own scene, drawn by three.js
+
+`engine/build.py --export-glb <out>.glb` writes the scene the Blender engine built (real
+Kenney set, real Roblox characters and hair, the six cameras, the lights) plus `<out>.json`
+with the frame of each camera cut. `src/glb.html?glb=<url>&cuts=<url>&w=1080&h=1920&frame=<n>`
+plays it in three.js with no Blender in the render loop.

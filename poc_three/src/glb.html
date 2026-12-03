@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Videocrtor scene</title>
+<style>html,body{margin:0;height:100%;background:#0b0d10}canvas{display:block}</style>
+<script type="importmap">
+{ "imports": {
+  "three": "../node_modules/three/build/three.module.js",
+  "three/addons/": "../node_modules/three/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<script type="module">
+/**
+ * glb.html -- play a scene the engine built and exported (engine/build.py --export-glb).
+ * The set, the characters, the lights and the six cameras come from the GLB, so three.js
+ * draws exactly what Blender built; the sidecar .json says which camera is live per cut.
+ */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const q = new URLSearchParams(location.search);
+const W = Number(q.get('w') ?? 540), H = Number(q.get('h') ?? 960);
+const glbUrl = q.get('glb') ?? '/out/export/scene.glb';
+const cutsUrl = q.get('cuts') ?? glbUrl.replace(/\.glb$/, '.json');
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(W, H);
+renderer.setPixelRatio(1);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;   // Blender films through Filmic; glTF lights are raw
+renderer.toneMappingExposure = 1.1;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9fc4e8);
+scene.add(new THREE.HemisphereLight(0xdfe9f5, 0x6b5a44, 0.55));   // the world light glTF cannot carry
+
+const gltf = await new GLTFLoader().loadAsync(glbUrl);
+scene.add(gltf.scene);
+gltf.scene.traverse((o) => {                            // Blender's sun strength is not three's units
+  if (o.isDirectionalLight || o.isSpotLight) o.intensity *= 0.0012;
+  else if (o.isPointLight) o.intensity *= 0.05;
+});
+
+const cuts = await (await fetch(cutsUrl)).json();
+const key = (s) => s.replace(/[\s.]+/g, '_');           // glTF sanitises node names: "S01 wide" -> "S01_wide"
+const cameras = new Map(gltf.cameras.map((c) => [key(c.name), c]));
+const mixer = new THREE.AnimationMixer(gltf.scene);
+const camNames = gltf.cameras.map((c) => c.name);
+const camMixer = new THREE.AnimationMixer(gltf.scene);
+const camActions = new Map();                       // camera name -> the clip that moves it during its shot
+for (const clip of gltf.animations) {
+  const node = camNames.find((n) => clip.tracks.some((t) => key(t.name.split('.')[0]) === key(n)));
+  if (node) camActions.set(key(node), camMixer.clipAction(clip));
+  else mixer.clipAction(clip).play();               // actor and prop clips run on the story clock
+}
+
+function cutAt(frame) {
+  let m = cuts.markers[0];
+  for (const x of cuts.markers) if (frame >= x.frame) m = x;
+  return m;
+}
+
+/** Draw one frame of the story (frame numbers count from 0, like the engine). */
+function renderFrame(frame) {
+  const m = cutAt(frame);
+  const cam = cameras.get(key(m.camera)) ?? gltf.cameras[0];
+  if (!q.get('noanim')) {
+    mixer.setTime(frame / cuts.fps);
+    const act = camActions.get(key(cam.name));
+    if (act) {                                      // the live camera's own clip counts from its cut
+      camMixer.stopAllAction();
+      act.reset().play();
+      camMixer.setTime(frame / cuts.fps);           // camera clips run on the story clock, not the cut's clock
+    }
+  }
+  cam.aspect = W / H;
+  cam.updateProjectionMatrix();
+  cam.updateMatrixWorld(true);
+  renderer.render(scene, cam);
+  return cam.name;
+}
+
+window.renderFrame = renderFrame;
+window.frameInfo = () => ({ frames: cuts.frames, fps: cuts.fps, cameras: gltf.cameras.length, clips: gltf.animations.length });
+window.ready = true;
+renderFrame(Number(q.get('frame') ?? 0));
+</script>
+</body>
+</html>

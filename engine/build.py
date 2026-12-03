@@ -2911,6 +2911,17 @@ if __name__ == '__main__':
     if l1_: log['L1'] = {'ok': all(v.get('ok') for v in l1_.values()), 'checks': l1_}
     (sdir / 'build').mkdir(exist_ok=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(sdir / 'build' / 'scene.blend'))
+    if '--export-glb' in ARGS:   # same built scene as a GLB three.js can play, no Blender at render time
+        glb = Path(arg('--export-glb')).resolve()
+        glb.parent.mkdir(parents=True, exist_ok=True)
+        bpy.ops.export_scene.gltf(filepath=str(glb), export_format='GLB', export_cameras=True,
+                                  export_lights=True, export_animations=True, export_apply=False,
+                                  export_extras=True)
+        marks = [{'frame': m.frame, 'camera': m.camera.name}                  # which camera is live, per cut
+                 for m in bpy.context.scene.timeline_markers if m.camera]
+        glb.with_suffix('.json').write_text(json.dumps(
+            {'fps': spec.get('fps', 24), 'frames': sc.frame_end, 'markers': marks}, indent=1), encoding='utf-8')
+        print(f'GLB {glb} {glb.stat().st_size // 1024} kB | {len(marks)} camera cuts', flush=True)
     bad = gates(log); log['gates'] = bad or 'PASS'
     if tier != 'none':
         if '--frames' in ARGS:
