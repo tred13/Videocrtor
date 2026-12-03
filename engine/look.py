@@ -577,6 +577,7 @@ def _daylight(sc, enabled):
 
 
 LOCAL = {'mid': 32, 'preview': 8}   # local GPU tiers -> spp: the cloud hq look at 50 % (540x960), Lanczos to 1080x1920 at assembly
+LOCAL_THRESHOLD = {'mid': 0.02, 'preview': 0.05}   # adaptive stop for those caps: clean pixels finish early, the spp stays the ceiling
 
 
 def alpha_mode(sc, keep, shadow=True):
@@ -700,6 +701,7 @@ def tier(sc, name, device=None):
     if name in LOCAL:   # mid / preview: the hq tier + farm_hq's per-shot fixes, then local resolution and samples
         tier(sc, 'hq', device=device); hq_shots(sc)
         sc.render.resolution_percentage, sc.cycles.samples = 50, LOCAL[name]
+        sc.cycles.adaptive_threshold = LOCAL_THRESHOLD[name]
         return
     r = sc.render
     atmosphere = name != 'draft' and os.environ.get('LOOK_ATMOSPHERE', '1') != '0'
@@ -731,9 +733,15 @@ def tier(sc, name, device=None):
     r.image_settings.file_format = 'PNG'
     r.engine = 'CYCLES'   # the only engine this pipeline renders with: Workbench and EEVEE both need a GL context,
     sc.cycles.denoiser = 'OPENIMAGEDENOISE'   # Blender's default denoiser is OptiX on an NVIDIA card, and Colab's bpy
-    if name == 'draft':   # ships no OptiX denoise library: every tier must use OIDN, which is GPU-agnostic.
+    # ships no OptiX denoise library: every tier must use OIDN, which is GPU-agnostic. LOOK_DENOISE_GPU=0 forces the CPU.
+    if os.environ.get('LOOK_DENOISE_GPU', '1') != '0':   # same OIDN on the card: same image, minus the CPU pass per frame
+        try: sc.cycles.denoising_use_gpu = True
+        except AttributeError: pass   # Blender < 4.1 has no switch; the GPU denoiser also falls back to the CPU by itself
+    sc.cycles.use_light_tree = True   # already Blender's default for a new scene: pinned so the many-light sets keep it
+    if name == 'draft':
         sc.cycles.use_denoising = True; sc.cycles.max_bounces = 2; sc.cycles.diffuse_bounces = 2; sc.cycles.glossy_bounces = 1
-        sc.cycles.samples, r.resolution_percentage = 12, 50
+        sc.cycles.samples, r.resolution_percentage = 32, 50
+        sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.06   # flat walls finish early, faces/edges still reach 32
         r.use_persistent_data = True
     else:
         sc.cycles.use_denoising = True; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 3; sc.cycles.glossy_bounces = 3
