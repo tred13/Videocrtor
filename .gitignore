@@ -10,14 +10,10 @@ stories/*/frames/
 stories/*/out/
 __pycache__/
 *.pyc
-node_modules/
 .ipynb_checkpoints/
 .env
 Blender/
 blender-*/
-
-# three.js POC dependencies (npm i three)
-poc_three/node_modules/
 
 # engine run artefacts
 engine/trace/
