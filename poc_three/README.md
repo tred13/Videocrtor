@@ -39,8 +39,8 @@ poc_three/
 ```bash
 npm --prefix poc_three install          # three, playwright, ffmpeg-static
 npx --prefix poc_three playwright install chromium   # once, if the browser is missing
-npm --prefix poc_three run render -- --story stories/group_project/story.json \
-  --w 1080 --h 1920 --out out/group_project
+npm --prefix poc_three run render -- --story "$PWD/stories/group_project/story.json" \
+  --w 1080 --h 1920 --out "$PWD/out/group_project"
 # -> out/group_project/three.mp4
 ```
 

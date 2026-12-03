@@ -35,7 +35,15 @@ const outDir = path.resolve(opt.out);
 const width = Number(opt.w);
 const height = Number(opt.h);
 
-const loaded = await loadStory(storyPath);
+let loaded;
+try {
+  loaded = await loadStory(storyPath);
+} catch (err) {
+  if (err.code !== 'ENOENT') throw err;
+  throw new Error(`--story ${opt.story} -> ${storyPath} does not exist.\n` +
+    `Relative paths are read from ${process.cwd()} (npm --prefix runs the script inside the package), ` +
+    `so pass an absolute path.`);
+}
 const total = loaded.frames;
 const [first, last] = (opt.frames ?? `0-${total - 1}`).split('-').map(Number);
 if (!(first >= 0 && last < total && first <= last)) {
