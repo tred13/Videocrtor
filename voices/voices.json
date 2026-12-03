@@ -4,10 +4,10 @@
   "model_variant": "standard",
   "reproducible": true,
   "notes": [
-    "Each character keeps a fixed seed so the same voice returns in every episode.",
-    "scripts/voices.py reads this table, speaks every 'say' line at its beat time, and muxes the track into the rendered video.",
-    "Add licensed or public-domain WAV files under voices/refs/ (3-10 s of clean speech each) to give characters their own voices.",
-    "A character without a reference clip still gets its own pitch in semitones ('pitch'), applied without changing the line length, so two characters no longer sound like one person."
+    "A character's 'reference' is an 8 s mono WAV in voices/refs/: the voice is cloned from it and 'pitch' can stay 0.",
+    "voices/refs/LICENSES.md lists every clip with its source, licence and what it sounds like; pick by pitch_hz and use_for.",
+    "Two characters must never share the same reference file or they sound like one person.",
+    "A character with no reference falls back to the built-in Chatterbox voice plus its 'pitch' offset."
   ],
   "defaults": {
     "seed": 42,
@@ -18,31 +18,106 @@
   },
   "characters": {
     "Mia": {
-      "reference": "voices/refs/mia.wav",
+      "reference": "voices/refs/voice_bright_195.wav",
       "seed": 42,
-      "exaggeration": 0.65,
-      "cfg_weight": 0.4,
-      "temperature": 0.85,
-      "voice_note": "young, bright, quick, easily alarmed",
-      "pitch": 4.0
+      "exaggeration": 0.6,
+      "pitch": 0.0
     },
     "Leo": {
-      "reference": "voices/refs/leo.wav",
+      "reference": "voices/refs/voice_mid_166.wav",
       "seed": 41,
-      "exaggeration": 0.35,
-      "cfg_weight": 0.65,
-      "temperature": 0.7,
-      "voice_note": "low, calm, slightly smug",
-      "pitch": -3.5
+      "exaggeration": 0.55,
+      "pitch": 0.0
     },
     "Teacher": {
-      "reference": "voices/refs/teacher.wav",
+      "reference": "voices/refs/voice_deep_102.wav",
       "seed": 43,
-      "exaggeration": 0.25,
-      "cfg_weight": 0.7,
-      "temperature": 0.6,
-      "voice_note": "flat, adult, unhurried",
-      "pitch": -1.0
+      "exaggeration": 0.45,
+      "pitch": 0.0
+    }
+  },
+  "library": {
+    "voice_deep_102": {
+      "file": "voices/refs/voice_deep_102.wav",
+      "pitch_hz": 102,
+      "sounds": "lowest and calmest: a big, slow adult",
+      "use_for": [
+        "villain",
+        "coach",
+        "parent",
+        "old man",
+        "narration"
+      ]
+    },
+    "voice_low_136": {
+      "file": "voices/refs/voice_low_136.wav",
+      "pitch_hz": 136,
+      "sounds": "low adult with a measured, level delivery",
+      "use_for": [
+        "teacher",
+        "boss",
+        "serious sidekick",
+        "doctor"
+      ]
+    },
+    "voice_mid_146": {
+      "file": "voices/refs/voice_mid_146.wav",
+      "pitch_hz": 146,
+      "sounds": "mid-low adult, storyteller warmth",
+      "use_for": [
+        "narrator",
+        "older brother",
+        "shopkeeper"
+      ]
+    },
+    "voice_mid_166": {
+      "file": "voices/refs/voice_mid_166.wav",
+      "pitch_hz": 166,
+      "sounds": "middle register, quick and casual",
+      "use_for": [
+        "teen boy",
+        "student",
+        "class clown"
+      ]
+    },
+    "voice_bright_183": {
+      "file": "voices/refs/voice_bright_183.wav",
+      "pitch_hz": 183,
+      "sounds": "bright and energetic",
+      "use_for": [
+        "excited kid",
+        "sports kid",
+        "announcer"
+      ]
+    },
+    "voice_bright_195": {
+      "file": "voices/refs/voice_bright_195.wav",
+      "pitch_hz": 195,
+      "sounds": "bright young adult",
+      "use_for": [
+        "teen girl",
+        "reporter",
+        "best friend"
+      ]
+    },
+    "voice_light_211": {
+      "file": "voices/refs/voice_light_211.wav",
+      "pitch_hz": 211,
+      "sounds": "light and soft",
+      "use_for": [
+        "young girl",
+        "quiet friend",
+        "child"
+      ]
+    },
+    "voice_light_226": {
+      "file": "voices/refs/voice_light_226.wav",
+      "pitch_hz": 226,
+      "sounds": "highest of the set, airy",
+      "use_for": [
+        "small child",
+        "cartoon sidekick"
+      ]
     }
   }
 }
