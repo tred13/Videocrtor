@@ -730,7 +730,8 @@ def tier(sc, name, device=None):
     r.resolution_x, r.resolution_y = (v // 2 for v in frame_size(sc))   # B1: half of the story frame (default 540x960)
     r.image_settings.file_format = 'PNG'
     r.engine = 'CYCLES'   # the only engine this pipeline renders with: Workbench and EEVEE both need a GL context,
-    if name == 'draft':   # and a headless GPU box (Colab T4) has none, so every tier stays Cycles and starts on the GPU.
+    sc.cycles.denoiser = 'OPENIMAGEDENOISE'   # Blender's default denoiser is OptiX on an NVIDIA card, and Colab's bpy
+    if name == 'draft':   # ships no OptiX denoise library: every tier must use OIDN, which is GPU-agnostic.
         sc.cycles.use_denoising = True; sc.cycles.max_bounces = 2; sc.cycles.diffuse_bounces = 2; sc.cycles.glossy_bounces = 1
         sc.cycles.samples, r.resolution_percentage = 12, 50
         r.use_persistent_data = True
@@ -742,7 +743,6 @@ def tier(sc, name, device=None):
             (r.resolution_x, r.resolution_y), r.resolution_percentage = frame_size(sc), 100
             sc.cycles.samples = 128; sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.01
             sc.cycles.max_bounces = 8; sc.cycles.diffuse_bounces = 4; sc.cycles.glossy_bounces = 4
-            sc.cycles.denoiser = 'OPENIMAGEDENOISE'   # the cloud driver has no OptiX libs; OIDN is GPU-agnostic
             r.use_motion_blur = True; r.motion_blur_shutter = 0.35   # short shutter: snappy Roblox moves stay crisp, fast ones streak a little
         if atmosphere or name == 'hq': _bloom(sc, atmosphere=atmosphere)
     want = device or os.environ.get('RENDER_DEV')
