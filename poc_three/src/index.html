@@ -33,7 +33,10 @@
 </style>
 <!-- three resolves relative to this page, so the same URLs work under `npm start` and a static host -->
 <script type="importmap">
-{ "imports": { "three": "../node_modules/three/build/three.module.js" } }
+{ "imports": {
+  "three": "../node_modules/three/build/three.module.js",
+  "three/addons/": "../node_modules/three/examples/jsm/"
+} }
 </script>
 </head>
 <body>
@@ -62,7 +65,7 @@ try {
   const loaded = parseStory(await (await fetch(storyUrl)).json());
   if (loaded.errors.length) throw new Error(loaded.errors.join('; '));
 
-  const world = createWorld(loaded, { width, height });
+  const world = await createWorld(loaded, { width, height });
   const canvas = world.element;
   canvas.id = 'c';
   canvas.hidden = false;
