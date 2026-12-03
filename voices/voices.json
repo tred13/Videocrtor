@@ -4,17 +4,17 @@
   "model_variant": "standard",
   "reproducible": true,
   "notes": [
-    "Chatterbox has one built-in default voice and no text-only voice design; distinct character voices come from short reference clips.",
     "Each character keeps a fixed seed so the same voice returns in every episode.",
     "scripts/voices.py reads this table, speaks every 'say' line at its beat time, and muxes the track into the rendered video.",
-    "A character without a reference clip speaks with the built-in voice coloured by its seed/exaggeration/cfg_weight/temperature: a variation, not a different person.",
-    "Add licensed or public-domain WAV files under voices/refs/ (3-10 s of clean speech each) to give characters their own voices."
+    "Add licensed or public-domain WAV files under voices/refs/ (3-10 s of clean speech each) to give characters their own voices.",
+    "A character without a reference clip still gets its own pitch in semitones ('pitch'), applied without changing the line length, so two characters no longer sound like one person."
   ],
   "defaults": {
     "seed": 42,
     "exaggeration": 0.5,
     "cfg_weight": 0.5,
-    "temperature": 0.8
+    "temperature": 0.8,
+    "pitch": 0.0
   },
   "characters": {
     "Mia": {
@@ -23,7 +23,8 @@
       "exaggeration": 0.65,
       "cfg_weight": 0.4,
       "temperature": 0.85,
-      "voice_note": "young, bright, quick, easily alarmed"
+      "voice_note": "young, bright, quick, easily alarmed",
+      "pitch": 4.0
     },
     "Leo": {
       "reference": "voices/refs/leo.wav",
@@ -31,7 +32,8 @@
       "exaggeration": 0.35,
       "cfg_weight": 0.65,
       "temperature": 0.7,
-      "voice_note": "low, calm, slightly smug"
+      "voice_note": "low, calm, slightly smug",
+      "pitch": -3.5
     },
     "Teacher": {
       "reference": "voices/refs/teacher.wav",
@@ -39,7 +41,8 @@
       "exaggeration": 0.25,
       "cfg_weight": 0.7,
       "temperature": 0.6,
-      "voice_note": "flat, adult, unhurried"
+      "voice_note": "flat, adult, unhurried",
+      "pitch": -1.0
     }
   }
 }

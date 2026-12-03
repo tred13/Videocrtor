@@ -337,6 +337,11 @@ TAG = ['-metadata', 'comment=Made with NoCodeHack Roblox Engine']   # provenance
 VIDEOS = ('hq.mp4', 'mid.mp4', 'preview.mp4', 'draft.mp4')   # default video: the best tier rendered
 
 
+def has_audio(path):
+    p = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'a', '-show_entries', 'stream=index', '-of', 'csv=p=0', os.path.abspath(path)], capture_output=True, text=True)
+    return bool(p.stdout.strip())
+
+
 def probe_fps(video):
     try:
         n, _, d = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=r_frame_rate', '-of', 'csv=p=0', video],
@@ -349,28 +354,38 @@ def probe_size(video):
     return [int(v) for v in subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', video], capture_output=True, text=True).stdout.strip().split(',')]
 
 
-def run(story_path, video=None, out=None, mood=None, voice=True, music=True, seed=1, verbose=True):
+def run(story_path, video=None, out=None, mood=None, voice=True, music=True, seed=1, verbose=True, keep_voice=False):
     story = json.load(open(story_path, encoding='utf-8')); sdir = os.path.dirname(os.path.abspath(story_path))
     video = video or next((p for p in (os.path.join(sdir, n) for n in VIDEOS) if os.path.exists(p)), os.path.join(sdir, 'hq.mp4'))
     out = out or os.path.splitext(video)[0] + '_sound.mp4'
     ev, talks, total, m = extract_events(story, sdir, seed); m = mood or m
+    if keep_voice and not has_audio(video):
+        print(f'keep-voice: {os.path.basename(video)} carries no audio -> synthesising voices instead'); keep_voice = False
     if os.path.exists(video) and not out.endswith('.wav'):
         total = max(total, float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', video], capture_output=True, text=True).stdout))
     if verbose:
-        print(f'{len(ev)} sfx events, {len(talks)} talk spans, {total:.2f}s, mood={m}')
+        print(f'{len(ev)} sfx events, {len(talks)} talk spans, {total:.2f}s, mood={m}' + ('  voice kept from the video' if keep_voice else ''))
         for e in ev: print(f"  {e['t']:7.2f}  {e['kind']:<14} {e['who']}")
         for t in talks: print(f"  {t['t']:7.2f}  VOICE {t['who']} {t['dur']:.1f}s {t['text']}")
     wav = os.path.splitext(out)[0] + '.wav' if not out.endswith('.wav') else out
-    master_wav(mix(ev, talks, total, m, voice, music, seed, -8 if any(t.get('narr') for t in talks) else -6), wav)
+    master_wav(mix(ev, talks, total, m, voice and not keep_voice, music, seed, -8 if any(t.get('narr') for t in talks) else -6), wav)
     if not out.endswith('.wav'):
-        cmd = ['ffmpeg', '-v', 'error', '-y', '-i', os.path.abspath(video), '-i', os.path.abspath(wav)]; vf = []
+        cmd = ['ffmpeg', '-v', 'error', '-y', '-i', os.path.abspath(video), '-i', os.path.abspath(wav)]
         with tempfile.TemporaryDirectory() as td:
-            g = overlays.video_graph(story, SCENE_OFFS, FREEZES, probe_fps(video), *probe_size(video)); mp = '0:v'
-            if any(t['text'] for t in talks) or story.get('header') or story.get('cards') or story.get('hud') or FREEZES:
-                ass(talks, os.path.join(td, 'c.ass'), story); vf = ['-vf', "ass=c.ass"]
-            if g:   # split / freeze graph first, then the captions burn on its output
-                vf = ['-filter_complex', g + (';[v]ass=c.ass[w]' if vf else '')]; mp = '[w]' if vf[1].endswith('[w]') else '[v]'
-            cmd += vf + ['-map', mp, '-map', '1:a'] + (['-c:v', 'libx264', '-crf', '18', '-preset', 'medium', '-pix_fmt', 'yuv420p'] if vf else ['-c:v', 'copy'])
+            g = overlays.video_graph(story, SCENE_OFFS, FREEZES, probe_fps(video), *probe_size(video)); parts = []
+            cap = any(t['text'] for t in talks) or story.get('header') or story.get('cards') or story.get('hud') or FREEZES
+            mp, amap = '[0:v]', '1:a'
+            if g: parts.append(g); mp = '[v]'
+            if cap:
+                ass(talks, os.path.join(td, 'c.ass'), story)
+                parts.append(f'{mp}ass=c.ass[w]'); mp = '[w]'
+            if keep_voice:   # the video's own speech stays the voice bus; music and sfx sit under it, ducking left to mix()
+                parts.append(f'[0:a]aresample={SR},aformat=sample_fmts=fltp:channel_layouts=stereo[vo];'
+                             f'[1:a]aformat=sample_fmts=fltp:channel_layouts=stereo[bd];'
+                             f'[vo][bd]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.89[am]')
+                amap = '[am]'
+            if parts: cmd += ['-filter_complex', ';'.join(parts)]
+            cmd += ['-map', mp, '-map', amap] + (['-c:v', 'libx264', '-crf', '18', '-preset', 'medium', '-pix_fmt', 'yuv420p'] if (g or cap) else ['-c:v', 'copy'])
             cmd += ['-c:a', 'aac', '-b:a', '192k', '-shortest'] + TAG + [os.path.abspath(out)]
             subprocess.run(cmd, check=True, cwd=td)
         os.remove(wav)
@@ -380,6 +395,13 @@ def run(story_path, video=None, out=None, mood=None, voice=True, music=True, see
         subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', out, '-c:v', 'copy', '-af', f'volume={g:.2f}dB', '-c:a', 'aac', '-b:a', '192k'] + TAG + [tmp2], check=True)
         os.replace(tmp2, out); lufs, peak = loudness(out)
         if verbose: print(f'peak guard: {g:.2f} dB applied')
+    if keep_voice and not out.endswith('.wav') and abs(float(lufs) + 14.0) > 0.8:   # the bed was mastered to -14, the speech on top moved it.
+        g = min(-14.0 - float(lufs), -1.3 - float(peak))   # loudness is the goal, the peak ceiling wins: no clipped speech
+        if abs(g) > 0.2:
+            tmp3 = os.path.splitext(out)[0] + '_lv.mp4'
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', out, '-c:v', 'copy', '-af', f'volume={g:.2f}dB,alimiter=limit=0.79:level=false', '-c:a', 'aac', '-b:a', '192k'] + TAG + [tmp3], check=True)
+            os.replace(tmp3, out); lufs, peak = loudness(out)
+            if verbose: print(f'loudness guard: {g:+.2f} dB applied')
     if verbose: print(f'OUT {out}  integrated {lufs} LUFS, sample peak {peak} dBFS')
     return ev, talks, lufs, peak
 
@@ -387,4 +409,5 @@ def run(story_path, video=None, out=None, mood=None, voice=True, music=True, see
 if __name__ == '__main__':
     a = argparse.ArgumentParser(); a.add_argument('story'); a.add_argument('--video'); a.add_argument('--out')
     a.add_argument('--mood', choices=['cheery', 'tense', 'chill', 'battle']); a.add_argument('--no-voice', action='store_true'); a.add_argument('--no-music', action='store_true'); a.add_argument('--seed', type=int, default=1)
-    x = a.parse_args(); run(x.story, x.video, x.out, x.mood, not x.no_voice, not x.no_music, x.seed)
+    a.add_argument('--keep-voice', action='store_true', help="keep the video's own speech and mix music/sfx under it (after scripts/voices.py)")
+    x = a.parse_args(); run(x.story, x.video, x.out, x.mood, not x.no_voice, not x.no_music, x.seed, keep_voice=x.keep_voice)

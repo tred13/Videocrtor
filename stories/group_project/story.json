@@ -33,67 +33,278 @@
   ],
   "scenes": [
     {
-      "set": { "preset": "classroom2" },
+      "set": {
+        "preset": "classroom2"
+      },
       "seconds": 8,
       "cast": [
-        { "name": "Leo", "at": [-5, 3], "yaw": 0 },
-        { "name": "Mia", "at": [1, 6], "yaw": 200 },
-        { "name": "Teacher", "at": [8, -4], "yaw": 180 }
+        {
+          "name": "Leo",
+          "at": [
+            -5,
+            3
+          ],
+          "yaw": 0
+        },
+        {
+          "name": "Mia",
+          "at": [
+            1,
+            6
+          ],
+          "yaw": 200
+        },
+        {
+          "name": "Teacher",
+          "at": [
+            8,
+            -4
+          ],
+          "yaw": 180
+        }
       ],
       "beats": [
-        { "t": 0.5, "who": "Leo", "face": "neutral", "pose": "idle" },
-        { "t": 1.5, "who": "Mia", "face": "worry", "look": "Leo" },
-        { "t": 2.6, "who": "Mia", "talk": 1.3, "say": "Leo! We present in *ten* minutes!" },
-        { "t": 4.2, "who": "Leo", "face": "smug", "talk": 0.9, "say": "Cool. Cool cool cool." },
-        { "t": 6.0, "who": "Mia", "face": "angry", "look": "Leo" }
+        {
+          "t": 0.5,
+          "who": "Leo",
+          "face": "neutral",
+          "pose": "idle"
+        },
+        {
+          "t": 1.5,
+          "who": "Mia",
+          "face": "worry",
+          "look": "Leo"
+        },
+        {
+          "t": 2.6,
+          "who": "Mia",
+          "talk": 1.3,
+          "say": "Leo! We present in *ten* minutes!"
+        },
+        {
+          "t": 4.2,
+          "who": "Leo",
+          "face": "smug",
+          "talk": 0.9,
+          "say": "Cool. Cool cool cool."
+        },
+        {
+          "t": 6.0,
+          "who": "Mia",
+          "face": "angry",
+          "look": "Leo"
+        }
       ],
       "shots": [
-        { "t": 0, "kind": "wide", "on": ["Leo", "Mia"], "keep_two": true },
-        { "t": 2.4, "kind": "medium", "on": ["Mia"] },
-        { "t": 4.2, "kind": "medium", "on": ["Leo"] }
-      ]
+        {
+          "t": 0,
+          "kind": "full",
+          "on": [
+            "Leo",
+            "Mia"
+          ],
+          "keep_two": true,
+          "lens": 28
+        },
+        {
+          "t": 2.4,
+          "kind": "medium",
+          "on": [
+            "Mia"
+          ]
+        },
+        {
+          "t": 4.2,
+          "kind": "medium",
+          "on": [
+            "Leo"
+          ]
+        }
+      ],
+      "establish": false
     },
     {
-      "set": { "preset": "classroom2" },
+      "set": {
+        "preset": "classroom2"
+      },
       "seconds": 8,
       "cast": [
-        { "name": "Leo", "at": [-4, 3], "yaw": 20 },
-        { "name": "Mia", "at": [2, 6], "yaw": 200 },
-        { "name": "Teacher", "at": [3, -5], "yaw": 180 }
+        {
+          "name": "Leo",
+          "at": [
+            -4,
+            3
+          ],
+          "yaw": 20
+        },
+        {
+          "name": "Mia",
+          "at": [
+            2,
+            6
+          ],
+          "yaw": 200
+        },
+        {
+          "name": "Teacher",
+          "at": [
+            3,
+            -5
+          ],
+          "yaw": 180
+        }
       ],
       "beats": [
-        { "t": 0.5, "who": "Teacher", "face": "neutral" },
-        { "t": 1.5, "who": "Leo", "face": "grin", "pose": "proud" },
-        { "t": 2.4, "who": "Leo", "talk": 1.6, "say": "Relax. I did *everything*." },
-        { "t": 4.8, "who": "Mia", "face": "confused", "look": "Leo" },
-        { "t": 6.0, "who": "Teacher", "face": "neutral", "talk": 1.0, "say": "Show me the page." }
+        {
+          "t": 0.5,
+          "who": "Teacher",
+          "face": "neutral"
+        },
+        {
+          "t": 1.5,
+          "who": "Leo",
+          "face": "grin",
+          "pose": "proud"
+        },
+        {
+          "t": 2.4,
+          "who": "Leo",
+          "talk": 1.6,
+          "say": "Relax. I did *everything*."
+        },
+        {
+          "t": 4.8,
+          "who": "Mia",
+          "face": "confused",
+          "look": "Leo"
+        },
+        {
+          "t": 6.0,
+          "who": "Teacher",
+          "face": "neutral",
+          "talk": 1.0,
+          "say": "Show me the page."
+        }
       ],
       "shots": [
-        { "t": 0, "kind": "wide", "on": ["Leo", "Mia", "Teacher"], "keep_two": true },
-        { "t": 2.2, "kind": "medium", "on": ["Leo"] },
-        { "t": 5.8, "kind": "medium", "on": ["Teacher"] }
-      ]
+        {
+          "t": 0,
+          "kind": "full",
+          "on": [
+            "Leo",
+            "Mia",
+            "Teacher"
+          ],
+          "keep_two": true,
+          "lens": 28
+        },
+        {
+          "t": 2.2,
+          "kind": "medium",
+          "on": [
+            "Leo"
+          ]
+        },
+        {
+          "t": 5.8,
+          "kind": "medium",
+          "on": [
+            "Teacher"
+          ]
+        }
+      ],
+      "establish": false
     },
     {
-      "set": { "preset": "classroom2" },
+      "set": {
+        "preset": "classroom2"
+      },
       "seconds": 8,
       "cast": [
-        { "name": "Leo", "at": [-4, 3], "yaw": 15 },
-        { "name": "Mia", "at": [1, 6], "yaw": 205 },
-        { "name": "Teacher", "at": [5, -2], "yaw": 200 }
+        {
+          "name": "Leo",
+          "at": [
+            -4,
+            3
+          ],
+          "yaw": 15
+        },
+        {
+          "name": "Mia",
+          "at": [
+            1,
+            6
+          ],
+          "yaw": 205
+        },
+        {
+          "name": "Teacher",
+          "at": [
+            5,
+            -2
+          ],
+          "yaw": 200
+        }
       ],
       "beats": [
-        { "t": 0.4, "who": "Mia", "face": "confused" },
-        { "t": 1.0, "who": "Leo", "face": "smug" },
-        { "t": 2.0, "who": "Mia", "talk": 1.2, "say": "You did *nothing*." },
-        { "t": 4.0, "who": "Leo", "face": "scared", "talk": 2.0, "say": "I did everything. *Mentally*." },
-        { "t": 6.6, "who": "Teacher", "face": "angry" }
+        {
+          "t": 0.4,
+          "who": "Mia",
+          "face": "confused"
+        },
+        {
+          "t": 1.0,
+          "who": "Leo",
+          "face": "smug"
+        },
+        {
+          "t": 2.0,
+          "who": "Mia",
+          "talk": 1.2,
+          "say": "You did *nothing*."
+        },
+        {
+          "t": 4.0,
+          "who": "Leo",
+          "face": "scared",
+          "talk": 2.0,
+          "say": "I did everything. *Mentally*."
+        },
+        {
+          "t": 6.6,
+          "who": "Teacher",
+          "face": "angry"
+        }
       ],
       "shots": [
-        { "t": 0, "kind": "medium", "on": ["Mia"] },
-        { "t": 2.0, "kind": "close", "on": ["Leo"] },
-        { "t": 4.4, "kind": "wide", "on": ["Leo", "Mia", "Teacher"], "keep_two": true }
-      ]
+        {
+          "t": 0,
+          "kind": "medium",
+          "on": [
+            "Mia"
+          ]
+        },
+        {
+          "t": 2.0,
+          "kind": "close",
+          "on": [
+            "Leo"
+          ]
+        },
+        {
+          "t": 4.4,
+          "kind": "full",
+          "on": [
+            "Leo",
+            "Mia",
+            "Teacher"
+          ],
+          "keep_two": true,
+          "lens": 28
+        }
+      ],
+      "establish": false
     }
   ]
 }

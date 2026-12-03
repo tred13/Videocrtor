@@ -41,6 +41,7 @@ def settings_for(who, chars, defaults):
            'exaggeration': float(c.get('exaggeration', defaults.get('exaggeration', 0.5))),
            'cfg_weight': float(c.get('cfg_weight', defaults.get('cfg_weight', 0.5))),
            'temperature': float(c.get('temperature', defaults.get('temperature', 0.8))),
+           'pitch': float(c.get('pitch', defaults.get('pitch', 0.0))),
            'reference': c.get('reference') or ''}
     if out['reference'] and not (ROOT / out['reference']).exists():
         print(f'  voice: {who}: reference {out["reference"]} missing, using the built-in voice')
@@ -48,11 +49,57 @@ def settings_for(who, chars, defaults):
     return out
 
 
+def apply_pitch(path, semitones, sr):
+    """Shift the pitch of a line without changing its length: the mouth timing stays valid.
+    asetrate + atempo is a formant-shifting shift, not a re-synthesis: it separates two characters
+    enough to hear the difference, and a real reference clip is still the better answer."""
+    if not semitones:
+        return path
+    k = 2.0 ** (semitones / 12.0); tmp = path.with_name(path.stem + '_p.wav')
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', str(path), '-af',
+                    f'asetrate={int(sr * k)},aresample={sr},atempo={1 / k:.6f}', str(tmp)], check=True)
+    os.replace(tmp, path)
+    return path
+
+
 def write_wav(path, samples, sr):
     """int16 mono WAV from float samples in [-1, 1]."""
     with wave.open(str(path), 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
         w.writeframes(b''.join(struct.pack('<h', max(-32768, min(32767, int(s * 32767)))) for s in samples))
+
+
+def wav_seconds(path):
+    """Real spoken length of a line, as the mouth animation has to match it."""
+    with wave.open(str(path), 'rb') as w:
+        return round(w.getnframes() / float(w.getframerate()), 3)
+
+
+def sync_story(story, made, sp):
+    """Write story.synced.json: every talk beat carries the length Chatterbox actually spoke.
+    The engine mouth follows 'talk', so the render has to run on this file, not on the authored one."""
+    out = json.loads(json.dumps(story)); beats = [(i, j, b) for i, sc in enumerate(out['scenes'])
+                                                 for j, b in enumerate(sc.get('beats', [])) if b.get('say')]
+    rows, clamped, overrun = [], [], []
+    for (i, j, b), (p, ln, _s, _sr) in zip(beats, made):
+        raw = wav_seconds(p); talk = min(6.0, max(0.2, round(raw, 2)))
+        if talk != round(raw, 2):
+            clamped.append((ln['who'], ln['text'], raw, talk))
+        b['talk'] = talk
+        rows.append((ln['start'], ln['who'], float(story['scenes'][i]['beats'][j].get('talk') or 0), talk, ln['text']))
+        nxt = min([x['t'] for x in out['scenes'][i]['beats'] if x.get('t', 0) > b['t']] + [float(out['scenes'][i]['seconds'])])
+        if b['t'] + talk > nxt + 0.05:
+            overrun.append((ln['who'], ln['text'], round(b['t'] + talk - nxt, 2)))
+    dst = sp.with_name(sp.stem + '.synced.json')
+    dst.write_text(json.dumps(out, indent=2, ensure_ascii=False) + '\n', encoding='utf-8')
+    print(f'\ntalk  start   who      was  ->  real   text')
+    for start, who, was, real, text in rows:
+        flag = '  (clamped)' if any(c[1] == text for c in clamped) else ''
+        print(f'      {start:6.2f}  {who:<8} {was:5.2f} -> {real:5.2f}   {text}{flag}')
+    for who, text, extra in overrun:
+        print(f'  WARN {who} overruns the next beat by {extra:.2f}s: "{text}" - spacing in story.json is too tight')
+    print(f'SYNC {dst}')
+    return dst
 
 
 def stub_line(text, seconds, sr=24000, pitch=170.0):
@@ -75,6 +122,7 @@ def real_lines(lines, chars, defaults, device, outdir):
                              temperature=s['temperature'])
         p = outdir / f'line{i:02d}_{ln["who"]}.wav'
         write_wav(p, wav.squeeze(0).cpu().tolist(), model.sr)
+        apply_pitch(p, s['pitch'], model.sr)
         made.append((p, ln, s, model.sr))
         print(f'  {i:02d} {ln["who"]:<8} {ln["start"]:>6.2f}s  {ln["text"]}')
     return made
@@ -87,6 +135,7 @@ def stub_lines(lines, chars, defaults, outdir):
         samples, sr = stub_line(ln['text'], ln['talk'], pitch=140 + 40 * (s['seed'] % 5))
         p = outdir / f'line{i:02d}_{ln["who"]}.wav'
         write_wav(p, samples, sr)
+        apply_pitch(p, s['pitch'], sr)
         made.append((p, ln, s, sr))
         print(f'  {i:02d} {ln["who"]:<8} {ln["start"]:>6.2f}s  {ln["text"]}')
     return made
@@ -122,6 +171,8 @@ def main():
     ap.add_argument('--out', default='', help='final mp4 (default: <name>/<tier>_final.mp4)')
     ap.add_argument('--device', default='cuda' if _has_cuda() else 'cpu')
     ap.add_argument('--stub', action='store_true', help='tones instead of speech: checks the timing only')
+    ap.add_argument('--sync', action='store_true', help='speak every line, measure it, write <story>.synced.json and stop before muxing: render that file, then run again with --reuse')
+    ap.add_argument('--reuse', action='store_true', help='do not speak again: build the track from the WAVs already in <story>/voice/')
     a = ap.parse_args()
 
     sp = Path(a.story).resolve()
@@ -134,10 +185,23 @@ def main():
     print(f'{len(lines)} lines | {total:.1f}s | characters: {", ".join(sorted({l["who"] for l in lines}))}')
 
     outdir = d / 'voice'; outdir.mkdir(exist_ok=True)
-    made = stub_lines(lines, chars, defaults, outdir) if a.stub else real_lines(lines, chars, defaults, a.device, outdir)
+    if a.reuse:
+        made = []
+        for i, ln in enumerate(lines):
+            p = outdir / f'line{i:02d}_{ln["who"]}.wav'
+            if not p.exists():
+                sys.exit(f'--reuse needs the spoken lines already there: {p} is missing (run the sync step first)')
+            made.append((p, ln, {}, 0))
+    else:
+        made = stub_lines(lines, chars, defaults, outdir) if a.stub else real_lines(lines, chars, defaults, a.device, outdir)
+    if a.sync:
+        sync_story(story, made, sp)
 
     track = build_track(made, total, outdir / 'voice_track.wav')
     print('track:', track)
+    if a.sync:
+        print(f'next: render {sp.stem}.synced.json, then rerun with --reuse --video <tier>.mp4')
+        return
 
     video = Path(a.video) if a.video else d / f'{a.tier}.mp4'
     if not video.exists():
