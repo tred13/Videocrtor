@@ -307,7 +307,7 @@ def ass(talks, path, story=None):
     ts = lambda t: f'{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}'
     h = ("[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 2\n\n[V4+ Styles]\n"
          "Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding\n"
-         "Style: Default,Bangers,138,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,8,4,2,70,70,430,1\n\n"
+         "Style: Default,Bangers,320,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,18,8,2,70,70,430,1\n\n"
          "[Events]\nFormat: Layer,Start,End,Style,Name,Text,Effect\n".replace('Text,Effect', 'Text').replace('Layer,Start,End,Style,Name,Text', 'Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text'))
     story = story or {}; h = h.replace('\n\n[Events]', '\n' + overlays.style_lines() + '\n[Events]')
     cards = []

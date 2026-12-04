@@ -5,15 +5,15 @@ import re
 # Extra styles; same comic font as the captions (Bangers, engine/assets/fonts). Format matches the V4+ header in sound_mix.ass.
 # Words are the loud layer (140) and headers/cards stay quiet: the story is read from the dialogue, not from a title bar.
 STYLES = [
-    ('Word', 140, 0, 2, 430, '&H00FFFFFF'), ('Narr', 88, 0, 2, 800, '&H00D8F2FF'), ('Header', 66, 0, 8, 150, '&H00FFFFFF'),
-    ('Card', 150, 0, 5, 0, '&H00FFFFFF'), ('Counter', 260, 0, 8, 330, '&H0000E5FF'), ('Tag', 58, 0, 7, 0, '&H00FFFFFF'),
+    ('Word', 320, 0, 2, 430, '&H00FFFFFF'), ('Narr', 150, 0, 2, 800, '&H00D8F2FF'), ('Header', 66, 0, 8, 150, '&H00FFFFFF'),
+    ('Card', 260, 0, 5, 0, '&H00FFFFFF'), ('Counter', 260, 0, 8, 330, '&H0000E5FF'), ('Tag', 58, 0, 7, 0, '&H00FFFFFF'),
 ]
 KEY = '&H0000E5FF&'   # key word colour (amber, BGR)
 
 
 def style_lines():
     return ''.join(f"Style: {n},Bangers,{sz},{c},&H00FFFFFF,&H00000000,&H80000000,0,{it},0,0,100,100,1,0,"
-                   f"1,{6 if n == 'Tag' else 8},4,{an},70,70,{mv},1\n" for n, sz, it, an, mv, c in STYLES)
+                   f"1,{6 if n == 'Tag' else 18},8,{an},70,70,{mv},1\n" for n, sz, it, an, mv, c in STYLES)
 
 
 def ts(t): return f'{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}'

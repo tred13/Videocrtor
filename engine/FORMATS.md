@@ -24,7 +24,7 @@ All example wording is ours. Never copy a creator's line.
 story lacks what the format needs. Every key below is optional; stories without them render exactly as before.
 
 ## Keys the formats use (full reference: short.schema.md section 9)
-`header` (premise text, whole video) | `captions` (`cards` | `word`) | `narrator` + beat `narrate` | `voices` | `cards` (title, time, label, counter, choice) |
+`header` (premise text; accepted but not drawn - use a title card) | `captions` (`cards` | `word`) | `narrator` + beat `narrate` | `voices` | `cards` (title, time, label, counter, choice) |
 beat `freeze` | `split` (stacked pairs of scenes) | scene `crowd` | scene `camera: {"mode": "pov", "who": "<name>"}`.
 A `narrate` or `freeze` beat still needs `t` and `who` (the character on screen at that moment); other keys on it are optional.
 Times of cards are seconds INSIDE their scene and must end before the scene ends.
@@ -37,7 +37,7 @@ Times of cards are seconds INSIDE their scene and must end before the scene ends
 - Preset: captions `cards`, narrator off, camera `story_cuts` (or `static_wide`), 15-30 s.
 - Beats: 15 s = setup 0-3, escalation 3-10, punchline 10-13, reaction hold 13-15. 30 s = setup 0-5, two escalations 5-22, punchline 22-27, tag 27-30.
   60 s = 3-4 escalations, each bigger, still one location (only if the idea really needs it).
-- Voice: silent + SFX, or 1-4 word lines (blips). Keys: `header` always (the premise stays on top), `say` lines for the few spoken words. No narrator.
+- Voice: silent + SFX, or 1-4 word lines (blips). Keys: a `title` card (the premise is said once, not pinned on top all video), `say` lines for the few spoken words. No narrator.
 ```json
 {"title": "Charger hide", "format": "skit", "header": "when your little brother hides your charger and swears he is innocent",
  "scenes": [{"set": {"preset": "bedroom"}, "seconds": 14, "cast": [{"name": "Sis", "at": [-6, -4]}, {"name": "Bro", "at": [6, -2], "yaw": -40}],
@@ -63,7 +63,7 @@ Times of cards are seconds INSIDE their scene and must end before the scene ends
 - Title/hook: "When you wake up at 3 AM and ___". Time cards ARE the structure.
 - Preset: captions `cards`, narrator off, camera `static_wide`, 15-30 s.
 - Beats: 15 s = time card 0-2, one beat, tag. 30 s = 2-3 time cards (each scene starts with one, relit with `set.time`: day / evening / night). 60 s = 5-6 cards.
-- Keys: `cards` type `time` ("3:00 AM"), `header`. Blips + SFX, or one `say` per scene.
+- Keys: `cards` type `time` ("3:00 AM"), `title` card. Blips + SFX, or one `say` per scene.
 ```json
 {"title": "3 AM house", "format": "time_skit", "header": "when you wake up at 3 AM and the whole house is awake",
  "cards": [{"type": "time", "text": "3:00 AM", "scene": 1, "t": 0.0, "dur": 1.6}, {"type": "time", "text": "3:05 AM", "scene": 2, "t": 0.0, "dur": 1.6}],

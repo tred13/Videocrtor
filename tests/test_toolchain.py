@@ -19,6 +19,7 @@ import sys
 import tempfile
 import types
 import unittest
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NOTEBOOK = os.path.join(ROOT, "colab", "videocrtor_render.ipynb")
@@ -283,6 +284,84 @@ class StoryPickerTests(unittest.TestCase):
     def test_notebook_defaults_to_auto(self):
         first = "".join(load_notebook()["cells"][1]["source"])
         self.assertIn('STORY  = "auto"', first, "a pinned default is how the old story kept coming back")
+
+
+
+class MouthTimingTests(unittest.TestCase):
+    """Rhubarb cues -> mouth keys: the timing must come from the audio, never from a frame counter."""
+
+    def setUp(self):
+        sys.path.insert(0, os.path.join(ROOT, "engine"))
+        import visemes
+        self.v = visemes
+
+    def test_cues_open_and_close_the_mouth_at_their_own_times(self):
+        keys = self.v.schedule("smile", 30, 1.0, 30, [[0.1, "C"], [0.4, "A"], [0.7, "E"]])
+        self.assertEqual(keys[33], "smile_talk")   # 0.1 s into the line = frame 33
+        self.assertEqual(keys[42], "smile")        # A closes
+        self.assertEqual(keys[51], "smile_talk")   # E opens
+        self.assertEqual(keys[60], "smile")        # the line ends shut
+
+    def test_silence_and_teeth_shapes_close_the_mouth(self):
+        keys = self.v.schedule("worry", 0, 0.5, 30, [[0.0, "X"], [0.1, "G"], [0.2, "H"]])
+        self.assertTrue(all(k == "worry" for k in keys.values()))
+
+    def test_a_line_with_no_cues_still_flaps(self):
+        keys = self.v.schedule("smile", 0, 0.5, 24, [], lambda seq: 3)
+        self.assertIn("smile_talk", keys.values())
+
+    def test_leading_silence_is_cut_so_the_mouth_cannot_lead_the_voice(self):
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        import voices
+        import wave
+        src = Path(os.path.join(ROOT, "voices", "refs"))
+        ref = sorted(src.glob("*.wav"))[0]
+        with wave.open(str(ref)) as w:
+            sr, data = w.getframerate(), w.readframes(w.getnframes())
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "line.wav")
+            with wave.open(p, "wb") as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+                w.writeframes(b"\x00\x00" * int(0.5 * sr) + data)
+            before = voices.wav_seconds(p)
+            cut = voices.trim_leading_silence(p)
+            # the pad plus whatever lead the reference itself carries: never less than the pad, and the sound now starts at once
+            self.assertGreaterEqual(cut, 0.5)
+            self.assertAlmostEqual(voices.wav_seconds(p), before - cut, delta=0.02)
+            self.assertLess(voices.energy_shapes(p)[0][0], 0.15, "the first cue must land on the first sound")
+
+
+class SchemaDriftTests(unittest.TestCase):
+    """schemas/story.schema.json is what an editor validates with: it may not reject a story the engine accepts."""
+
+    def test_schema_accepts_every_key_and_preset_the_engine_knows(self):
+        import ast
+        schema = json.loads(Path(os.path.join(ROOT, "schemas", "story.schema.json")).read_text())
+        with open(os.path.join(ROOT, "engine", "tools", "story_lint.py")) as fh:
+            lint = fh.read()
+        sets = {}
+        for node in ast.parse(lint).body:
+            if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+                try: sets[node.targets[0].id] = set(ast.literal_eval(node.value))
+                except Exception: pass
+        scene = schema["$defs"]["scene"]["properties"]
+        self.assertLessEqual(sets["BEAT"], set(scene["beats"]["items"]["properties"]), "beat key missing from the schema")
+        self.assertLessEqual(sets["SHOT"], set(scene["shots"]["items"]["properties"]), "shot key missing from the schema")
+        self.assertLessEqual(sets["TOP"], set(schema["properties"]), "top-level key missing from the schema")
+        with open(os.path.join(ROOT, "engine", "rooms.py")) as fh:
+            rooms = ast.parse(fh.read())
+        for node in rooms.body:
+            if isinstance(node, ast.Assign) and getattr(node.targets[0], "id", "") == "PRESETS":
+                presets = [k.value for k in node.value.keys]
+                enum = scene["set"]["properties"]["preset"]["enum"]
+                self.assertLessEqual(set(presets), set(enum), "a set the engine builds is missing from the schema")
+
+    def test_the_newest_story_validates(self):
+        story = os.path.join(ROOT, "stories", "six_more_minutes", "story.json")
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "validate_story.py"), str(story)],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("ACCEPT", r.stdout)
 
 
 if __name__ == "__main__":

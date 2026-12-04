@@ -59,6 +59,156 @@
       "items": {
         "$ref": "#/$defs/scene"
       }
+    },
+    "auto_acting": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ]
+    },
+    "blood": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ]
+    },
+    "bruises": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ]
+    },
+    "camera": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ]
+    },
+    "captions": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ]
+    },
+    "cards": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ]
+    },
+    "frame": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ]
+    },
+    "hud": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ]
+    },
+    "look": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ]
+    },
+    "narrator": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ]
+    },
+    "seed": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ]
+    },
+    "set": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ]
+    },
+    "split": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ]
+    },
+    "strict_crowd": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ]
+    },
+    "voices": {
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "object",
+        "array",
+        "null"
+      ]
     }
   },
   "$defs": {
@@ -146,12 +296,18 @@
                 "store",
                 "hallway",
                 "classroom2",
-                "classroom",
-                "room",
+                "school_hallway",
+                "bathroom",
+                "office",
+                "forest",
+                "city",
                 "street",
                 "vice",
                 "park",
-                "wasteland"
+                "wasteland",
+                "classroom",
+                "room",
+                "rbx"
               ]
             },
             "time": {
@@ -263,8 +419,23 @@
                   "minItems": 2,
                   "maxItems": 2,
                   "prefixItems": [
-                    { "type": "number", "minimum": 0 },
-                    { "enum": ["A", "B", "C", "D", "E", "F", "G", "H", "X"] }
+                    {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    {
+                      "enum": [
+                        "A",
+                        "B",
+                        "C",
+                        "D",
+                        "E",
+                        "F",
+                        "G",
+                        "H",
+                        "X"
+                      ]
+                    }
                   ],
                   "items": false
                 }
@@ -276,8 +447,150 @@
               "pose": {
                 "type": "string",
                 "maxLength": 40
+              },
+              "anim": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "anim_skip": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "anim_speed": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "attack": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "aura": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "aura_color": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "beam": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "block": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "dodge": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "down": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "exclaim": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "fall": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "fly": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "freeze": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "gesture": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "get_up": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "give": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "grab": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "hand": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "jump": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "knockback": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "land": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "look": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "loop": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "move": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "narrate": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "narrate_voice": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "power_up": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "remove": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "run": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "sfx": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "shoot": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "sit": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "speed": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "stand": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "stride": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "target": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "throw": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "track": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "transform": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "turn": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "type": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "voice": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "walk": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "wear": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "wiggle": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "wiggle_s": {
+                "description": "engine key (see engine/short.schema.md)"
               }
-            }
+            },
+            "additionalProperties": false
           }
         },
         "shots": {
@@ -323,6 +636,45 @@
               },
               "profile": {
                 "type": "boolean"
+              },
+              "angle": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "ecu": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "frame": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "hold": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "lens": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "move": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "ots": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "punch": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "push": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "shake": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "shake_amp": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "side": {
+                "description": "engine key (see engine/short.schema.md)"
+              },
+              "track": {
+                "description": "engine key (see engine/short.schema.md)"
               }
             }
           }

@@ -10,7 +10,10 @@ from pathlib import Path
 import look
 
 E = Path(__file__).resolve().parent
-BL = os.environ.get('BLENDER', 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe')   # BLENDER overrides (cloud_regress runs on Linux)
+# BLENDER overrides. Windows keeps the default install path; anywhere else (Colab, cloud_regress, a Linux box) the binary
+# on PATH wins, because a hardcoded C:/ path there is a confusing "no such file" a minute later.
+BL = os.environ.get('BLENDER') or shutil.which('blender') or 'C:/Program Files/Blender Foundation/Blender 5.2/blender.exe'
+MISSING_ASSETS = ('faces', 'hair', 'outfits')   # fetched packs (tools/face_fetch.py): without them faces/hair are the drawn stand-ins
 
 
 def frames_arg(argv):
@@ -32,6 +35,12 @@ def main():
     tier = sys.argv[sys.argv.index('--tier') + 1] if '--tier' in sys.argv else 'draft'
     if tier != 'none' and not (shutil.which('ffmpeg') and shutil.which('ffprobe')):
         sys.exit('ffmpeg/ffprobe are not on PATH (https://ffmpeg.org/download.html) - the scene videos are joined after the render, so this fails now instead of after the render')
+    if tier != 'none' and not (os.path.isfile(BL) or shutil.which(BL)):
+        sys.exit(f'Blender not found at {BL!r}: install it, put `blender` on PATH, or set BLENDER=/path/to/blender')
+    absent = [a for a in MISSING_ASSETS if not (E / 'assets' / a).is_dir()]
+    if absent:   # say it once, up front: the plain faces/hair are why a render looks cheap, not a story bug
+        print(f'ASSETS missing: engine/assets/{{{",".join(absent)}}} - characters fall back to drawn faces and basic hair. '
+              f'Fetch the packs on a machine with Roblox access (tools/face_fetch.py, tools/hair_fetch.py) to get the real decals.', flush=True)
     only = int(sys.argv[sys.argv.index('--only') + 1]) if '--only' in sys.argv else None
     looks = {c['name']: c for c in story['cast']}
     jobs = int(sys.argv[sys.argv.index('--jobs') + 1]) if '--jobs' in sys.argv else 3   # scenes build in parallel (24 cores)

@@ -483,7 +483,7 @@ Top-level story keys (`tools/story_lint.py` checks every one; audio/overlay keys
 | key | value | meaning |
 |---|---|---|
 | `format` | `skit` `pov` `time_skit` `in_this_world` `narrated_twist` `versus` `choice` `rich_poor` `ranking` `what_if` `text_message` | preset only (captions, narrator, camera, length hint). Lint prints what it applies and warns on what is missing. `what_if` / `text_message` = weak formats |
-| `header` | string (<= ~90 chars) | premise text at the top of the frame for the whole Short |
+| `header` | string (<= ~90 chars) | accepted for old stories and no longer drawn: a premise line over every frame hid the acting, so put it in a `cards` title card at the moment it lands |
 | `captions` | `cards` (default) / `word` | lower-third cards / word-by-word with a coloured key word (`*word*` in the text) |
 | `narrator` | `{"voice": "<name or id>"}` or `{"file_dir": "voice/narrator"}` | one narrator voice |
 | `voices` | `{"Kid": "<voice>"}` | character voices for `say` lines (names must be in the cast) |

@@ -24,7 +24,8 @@ CREATURE = {'name', 'kind', 'at', 'z', 'yaw', 'scale', 'color', 'belly', 'wing',
 BEAT = {'t', 'who', 'walk', 'speed', 'run', 'stride', 'hand', 'sit', 'stand', 'fall', 'get_up', 'give', 'throw', 'turn', 'pose', 'jump',
         'wiggle', 'wiggle_s', 'anim', 'loop', 'anim_speed', 'anim_skip', 'face', 'talk', 'gesture', 'look', 'track', 'grab', 'move',
         'attack', 'block', 'dodge', 'knockback', 'down', 'fly', 'land', 'power_up', 'aura', 'aura_color', 'beam', 'exclaim', 'transform',
-        'say', 'voice', 'sfx', 'type', 'narrate', 'narrate_voice', 'freeze', 'shoot', 'wear', 'remove', 'target'}
+        'say', 'voice', 'sfx', 'type', 'narrate', 'narrate_voice', 'freeze', 'shoot', 'wear', 'remove', 'target',
+        'visemes'}   # visemes: written by scripts/voices.py --sync (Rhubarb), never by hand
 SHOT = {'t', 'kind', 'on', 'lens', 'track', 'hold', 'angle', 'side', 'push', 'shake', 'shake_amp', 'keep_two', 'profile', 'front', 'frame',
         'move', 'ots', 'ecu', 'punch'}
 SUB = {'shoot': {'target', 'shots', 'every', 'side', 'hit'}, 'attack': {'move', 'target', 'blocked', 'catch', 'no_look', 'flurry', 's', 'hold', 'relax', 'aura', 'color'},
@@ -358,7 +359,8 @@ def lint_formats(R, L, S, total, sdir):
             if total > hint + 0.5: R.warn('story', 'seconds', f"{total:.1f} s is over the {fm} hint of {hint} s (Shorts under 30 s perform best) -> trim")
             if narr and not S.get('narrator') and not any(isinstance(b, dict) and 'narrate' in b for x in scenes for b in x.get('beats', []) or []):
                 R.warn('story', 'narrator', f"{fm} is a narrated format but there is no narrator or narrate beat -> add \"narrator\" and \"narrate\" beats")
-            if fm in ('skit', 'pov', 'versus', 'rich_poor', 'time_skit') and not S.get('header'): R.warn('story', 'header', f"{fm} wants a persistent premise line -> add \"header\"")
+            # 'header' is no longer burned in (overlays.extra_events): a title bar over every frame hid the acting,
+            # so a premise now belongs in a title card the story actually asks for.
             ctypes = {c.get('type') for c in S.get('cards', []) or [] if isinstance(c, dict)}
             for ft, ct in (('time_skit', 'time'), ('choice', 'choice'), ('in_this_world', 'title'), ('what_if', 'title')):
                 if fm == ft and ct not in ctypes: R.warn('story', 'cards', f"{fm} wants a '{ct}' card -> add one to \"cards\"")
@@ -366,7 +368,8 @@ def lint_formats(R, L, S, total, sdir):
             if fm == 'pov' and not any(_cam_mode(S, x) == 'pov' for x in scenes): R.warn('story', 'camera', 'pov format but no scene has "camera": {"mode": "pov", "who": ...}')
     if 'header' in S:
         if not isinstance(S['header'], str) or not S['header'].strip(): R.err('story', 'header', 'must be a non-empty string')
-        elif len(S['header']) > 90: R.warn('story', 'header', f"{len(S['header'])} characters: a header over ~90 does not fit the top of a 9:16 frame -> shorten")
+        elif len(S['header']) > 90: R.warn('story', 'header', f"{len(S['header'])} characters: over ~90 never fit a 9:16 frame")
+        R.warn('story', 'header', "the header is not burned into the video any more (it hid the acting): put the premise in a \"cards\" title card the story earns")
     if 'captions' in S and S['captions'] not in ('cards', 'word'): R.err('story', 'captions', "-> 'cards' or 'word'")
     nv = S.get('narrator')
     if nv is not None:
