@@ -64,20 +64,19 @@ def status():
 
 
 def public():
-    from PIL import Image
-    from outfit_fetch import get, thumb
+    from outfit_fetch import get, thumb   # Roblox's own PNGs already carry alpha: Pillow is not needed here
     for kind, key, fname in (('faces', 'texture_id', 'face.png'), ('outfits', 'template_id', 'template.png')):
         for m in missing(kind):
             tid = meta(m).get(key)
             try:
-                im = Image.open(io.BytesIO(thumb(tid) if kind == 'outfits' else get(json.loads(get(
-                    f'https://thumbnails.roblox.com/v1/assets?assetIds={tid}&size=420x420&format=Png'))['data'][0]['imageUrl']))).convert('RGBA')
+                png = thumb(tid) if kind == 'outfits' else get(json.loads(get(
+                    f'https://thumbnails.roblox.com/v1/assets?assetIds={tid}&size=420x420&format=Png'))['data'][0]['imageUrl'])
             except Exception as e: print('FAIL', kind, m.name, str(e)[:80]); continue
-            d = seed(m, kind); im.save(d / fname); print('OK', kind, m.name); time.sleep(0.25)
+            d = seed(m, kind); (d / fname).write_bytes(png); print('OK', kind, m.name); time.sleep(0.25)
     AURA_DIR.mkdir(parents=True, exist_ok=True)   # anime aura flames: same public thumbnail route, 700 px RGBA
     for i in AURA_IDS:
         if (AURA_DIR / f'{i}.png').exists(): continue
-        try: Image.open(io.BytesIO(thumb(i))).convert('RGBA').save(AURA_DIR / f'{i}.png'); print('OK aura', i); time.sleep(0.25)
+        try: (AURA_DIR / f'{i}.png').write_bytes(thumb(i)); print('OK aura', i); time.sleep(0.25)
         except Exception as e: print('FAIL aura', i, str(e)[:80])
     status()
 
