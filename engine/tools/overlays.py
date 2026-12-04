@@ -2,17 +2,18 @@
 filter graph for split (top/bottom stacking) and freeze-frames. Pure functions, no I/O (sound_mix.py runs ffmpeg)."""
 import re
 
-# Extra styles; same font as today's captions (Arial Black). Format matches the V4+ header in sound_mix.ass.
+# Extra styles; same comic font as the captions (Bangers, engine/assets/fonts). Format matches the V4+ header in sound_mix.ass.
+# Words are the loud layer (140) and headers/cards stay quiet: the story is read from the dialogue, not from a title bar.
 STYLES = [
-    ('Word', 130, 0, 2, 430, '&H00FFFFFF'), ('Narr', 84, 1, 2, 800, '&H00D8F2FF'), ('Header', 62, 0, 8, 150, '&H00FFFFFF'),
-    ('Card', 150, 0, 5, 0, '&H00FFFFFF'), ('Counter', 260, 0, 8, 330, '&H0000E5FF'), ('Tag', 56, 0, 7, 0, '&H00FFFFFF'),
+    ('Word', 140, 0, 2, 430, '&H00FFFFFF'), ('Narr', 88, 0, 2, 800, '&H00D8F2FF'), ('Header', 66, 0, 8, 150, '&H00FFFFFF'),
+    ('Card', 150, 0, 5, 0, '&H00FFFFFF'), ('Counter', 260, 0, 8, 330, '&H0000E5FF'), ('Tag', 58, 0, 7, 0, '&H00FFFFFF'),
 ]
 KEY = '&H0000E5FF&'   # key word colour (amber, BGR)
 
 
 def style_lines():
-    return ''.join(f"Style: {n},Arial Black,{sz},{c},&H00FFFFFF,&H00000000,&H80000000,1,{it},0,0,100,100,0,0,"
-                   f"{3 if n == 'Tag' else 1},{4 if n == 'Tag' else 9},3,{an},70,70,{mv},1\n" for n, sz, it, an, mv, c in STYLES)
+    return ''.join(f"Style: {n},Bangers,{sz},{c},&H00FFFFFF,&H00000000,&H80000000,0,{it},0,0,100,100,1,0,"
+                   f"1,{6 if n == 'Tag' else 8},4,{an},70,70,{mv},1\n" for n, sz, it, an, mv, c in STYLES)
 
 
 def ts(t): return f'{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}'
@@ -40,9 +41,10 @@ def word_cards(text, t0, dur, style='Word'):
 
 
 def extra_events(story, offs, freezes):
-    """ASS Dialogue lines for header, cards and freeze labels. offs = absolute start second per scene (0-based list)."""
+    """ASS Dialogue lines for cards and freeze labels. offs = absolute start second per scene (0-based list).
+    The story's 'header' is no longer burned in: a title bar pinned over every frame covered the acting and read as a
+    template. Titles belong in the cards (type 'title'), at a moment the story asks for."""
     ev, total = [], offs[-1] + 99 if offs else 99
-    if story.get('header'): ev.append(txt(0, total, 'Header', str(story['header']).upper()))
     for c in story.get('cards', []):
         a = offs[int(c.get('scene', 1)) - 1] + float(c.get('t', 0)); b = a + float(c.get('dur', 1.5)); ty = c.get('type', 'label')
         text = str(c.get('text', '')).upper()

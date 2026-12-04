@@ -1,6 +1,6 @@
-"""camera.py - shot grammar for 9:16 Roblox shorts (reference defaults: camera at head height, slight high angle, always pushing in).
+"""camera.py - shot grammar for 9:16 Roblox shorts (camera at head height, slight high angle, a shot is HELD unless the story asks it to move).
 shot(sc, name, f0, f1, kind, subjects, ...) builds a camera from the shot SIZE (frame height at the subject, widened so
-several subjects fit the 9:16 WIDTH), scores 15 candidate angles, binds it with a marker, keys a push-in, optionally tracks.
+several subjects fit the 9:16 WIDTH), scores 15 candidate angles, binds it with a marker, keys the authored move (none by default), optionally tracks.
 Candidate score = worst target visibility + 0.25 mean visibility
                   - 6 x (screen area above 15%) for every occluder (other characters, the subjects' own arms)
                   - 1.0 if the camera is closer than 1.2 m to any character, - 2.0 if outside the room bounds
@@ -370,7 +370,7 @@ def pov_shot(sc, name, f0, f1, ch, lens=28, others=()):
         fwd = fwd.normalized() if fwd.length > 1e-6 else Vector((0, -1, 0)); t = f / (sc.render.fps / sc.render.fps_base)
         tgt = min((o.head_mesh.matrix_world.translation.copy() for o in others), key=lambda q: (q - eye).length, default=None)
         if tgt is not None and (tgt - eye).length > 0.3: fwd = (tgt - eye).normalized()   # you look at whoever is with you
-        P = eye + fwd * 0.4 + Vector((math.sin(t * 4.2 + ph[0]), math.sin(t * 3.1 + ph[1]), math.sin(t * 3.7 + ph[2]))) * 0.012
+        P = eye + fwd * 0.4 + Vector((math.sin(t * 4.2 + ph[0]), math.sin(t * 3.1 + ph[1]), math.sin(t * 3.7 + ph[2]))) * 0.004
         cam.location = P; cam.keyframe_insert('location', frame=f)
         rot = fwd.to_track_quat('-Z', 'Y').to_euler()
         rot.x += math.radians(0.4) * math.sin(t * 2.9 + ph[3]); rot.z += math.radians(0.4) * math.sin(t * 2.3 + ph[4])
@@ -733,9 +733,9 @@ FG = [0]
 
 
 def _move_camera(sc, cam, P, A, f0, f1, move, kind, people, name, focus=None):
-    """reference: the camera is never still. push = dolly in (close 22 %, insert 28 %), pull = dolly out (wide/full 14 %),
-    arc = orbit the aim 12 deg (medium; direction away from walls/people), track = follow (frame_targets) + slight dolly.
-    Every move gets a gentle handheld drift (+-1.2 cm, +-0.25 deg, ~1.5 s period). Keys every 3 frames, eased (smoothstep).
+    """Only an authored shot moves. push = dolly in (close 22 %, insert 28 %), pull = dolly out (wide/full 14 %),
+    arc = orbit the aim 6 deg (medium; direction away from walls/people), track = follow (frame_targets) + slight dolly.
+    Every move gets a gentle handheld drift (+-4 mm, +-0.08 deg, ~1.5 s period): a living camera, not a sliding one. Keys every 3 frames, eased (smoothstep).
     A move whose end would leave the room or come within 1.0 m of anyone is shortened, then falls back to a small push."""
     import random
     import zlib
@@ -748,12 +748,12 @@ def _move_camera(sc, cam, P, A, f0, f1, move, kind, people, name, focus=None):
             sc.frame_set(f)
             if any(_bbox_dist(q, p) < 1.0 for p in people): return False
         return True
-    push_amt = [0.28 if kind == 'insert' else 0.12 if kind == 'close' else 0.22]   # close: 22 % ended with the (taller library) hair cropped and the head filling the frame (critic R151)
+    push_amt = [0.22 if kind == 'insert' else 0.10 if kind == 'close' else 0.16]   # close: 22 % ended with the (taller library) hair cropped and the head filling the frame (critic R151)
     def path(u):
         if move == 'push': return P + (A - P) * (push_amt[0] * u)
-        if move == 'pull': return P - (A - P) * (0.14 * u)
+        if move == 'pull': return P - (A - P) * (0.10 * u)
         if move == 'track': return P + (A - P) * (0.08 * u)
-        v = P - A; ang = math.radians(arc_sign[0] * 12 * u)                # arc around the vertical axis through the aim
+        v = P - A; ang = math.radians(arc_sign[0] * 6 * u)                 # arc around the vertical axis through the aim
         return A + Vector((v.x * math.cos(ang) - v.y * math.sin(ang), v.x * math.sin(ang) + v.y * math.cos(ang), v.z))
     arc_sign = [1]
     if move == 'arc':
@@ -778,10 +778,10 @@ def _move_camera(sc, cam, P, A, f0, f1, move, kind, people, name, focus=None):
     for f in list(range(f0, f1 + 1, 3)) + ([f1] if (f1 - f0) % 3 else []):
         u = (f - f0) / n; u = u * u * (3 - 2 * u)
         q = P if move == 'still' else path(u)
-        t = f / (sc.render.fps / sc.render.fps_base); dr = Vector((math.sin(t * 4.2 + ph[0]), math.sin(t * 3.1 + ph[1]), math.sin(t * 3.7 + ph[2]))) * 0.012
+        t = f / (sc.render.fps / sc.render.fps_base); dr = Vector((math.sin(t * 4.2 + ph[0]), math.sin(t * 3.1 + ph[1]), math.sin(t * 3.7 + ph[2]))) * 0.004
         cam.location = q + dr; cam.keyframe_insert('location', frame=f)
         rot = (A - q).to_track_quat('-Z', 'Y').to_euler()
-        rot.x += math.radians(0.25) * math.sin(t * 2.9 + ph[3]); rot.z += math.radians(0.25) * math.sin(t * 2.3 + ph[4])
+        rot.x += math.radians(0.08) * math.sin(t * 2.9 + ph[3]); rot.z += math.radians(0.08) * math.sin(t * 2.3 + ph[4])
         cam.rotation_euler = rot; cam.keyframe_insert('rotation_euler', frame=f)
     print('MOVE', name, move)
 
@@ -1185,7 +1185,7 @@ def _shot(sc, name, f0, f1, kind='medium', subjects=(), side=0.0, lens=50, push=
     occluders = [o for ch in cast if ch not in subj_chars for o in (ch.torso, ch.head_mesh, *ch.arms, *[h for h in ch.hair_pivot.children if h.type == 'MESH' and h.name.startswith('hair lib')])] + [a for ch in subj_chars for a in ch.arms]
     people = [o for ch in cast for o in (ch.torso, ch.head_mesh, *ch.arms)]   # nearest SURFACE of any body part
     frames = sorted({f0, f0 + (f1 - f0) // 4, (f0 + f1) // 2, f0 + 3 * (f1 - f0) // 4, f1})
-    push_k = 0.0 if moving else (min(0.18, 0.004 * (f1 - f0)) if push is None else push)   # no dolly toward a moving subject
+    push_k = 0.0 if moving or push is None else push   # a held shot is framed where it stays: no dolly toward a moving subject, none by default
     sc.frame_set((f0 + f1) // 2); bpy.context.view_layer.update()
     faces = []   # (head position, 3D face direction): lying characters face the sky, so the proxy must be 3D
     for ch in subj_chars:
@@ -1219,7 +1219,9 @@ def _shot(sc, name, f0, f1, kind='medium', subjects=(), side=0.0, lens=50, push=
         def key(tr):
             cam.animation_data_clear(); cd.animation_data_clear(); cd.lens = r[3]
             cam.location = P; cam.rotation_euler = (A - P).to_track_quat('-Z', 'Y').to_euler()
-            mv = ('track' if motion == 'follow' else motion) if motion else ('track' if tr else ('push' if kind in ('close', 'insert') else 'arc' if kind == 'medium' else 'pull'))
+            # A shot only moves when the story asks for it (shot 'move') or a walker has to stay framed. Everything else is
+            # HELD: a camera drifting to fill seconds read as padding, and it robs the acting of its timing.
+            mv = ('track' if motion == 'follow' else motion) if motion else ('track' if tr else 'still')
             if id(r[1]) in still_: mv = 'still'
             _move_camera(sc, cam, P, A, f0, f1, mv, kind, people, name, subj_chars[0] if subj_chars else None)
             if tr: ia.frame_targets(sc, cam, list(range(f0, f1 + 1)), targets, lag=0.3, max_turn_deg=18)

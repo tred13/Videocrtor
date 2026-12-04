@@ -11,6 +11,7 @@ import overlays
 
 SR = 44100
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FONTS_DIR = os.path.join(ROOT, 'assets', 'fonts')
 _cache = {}
 
 
@@ -78,6 +79,7 @@ def walk_spans(beats, rep, pos, fps):
 
 SCENE_OFFS = []   # absolute start second of every scene (cards / split / freeze need it)
 FREEZES = []   # (abs t, dur, label) from beat key 'freeze'
+BED_CALM, BED_BATTLE = 0.12, 0.17   # music bed gain (was .18/.26: louder than the voices) with a -10 dB duck under every line
 MUSIC_SEGS = []   # (start s, end s, mood) per scene with its own 'music' (filled by extract_events, used by mix)
 
 
@@ -219,7 +221,7 @@ def smooth(x, win):
     return np.concatenate([y[win // 2:], np.full(win // 2, y[-1])])[:x.size]
 
 
-def mix(story_events, talks, total, mood, voice=True, music=True, seed=1, duck_db=-6):
+def mix(story_events, talks, total, mood, voice=True, music=True, seed=1, duck_db=-10):
     rng = random.Random(seed); N = int((total + 0.8) * SR); L = np.zeros(N); R = np.zeros(N)
     def put(x, t, g, pan=0.0):
         i = int(max(0, t) * SR); x = x[:max(0, N - i)]
@@ -256,11 +258,11 @@ def mix(story_events, talks, total, mood, voice=True, music=True, seed=1, duck_d
         for a_, b_, m2 in MUSIC_SEGS:   # hard cut to the scene's own loop (level matched to a normal bed), 80 ms fades
             q2 = os.path.join(ROOT, 'assets', 'music', m2 + '.ogg'); i0, i1 = int(a_ * SR), min(N, int(b_ * SR))
             if not os.path.exists(q2) or i1 <= i0: continue
-            x2 = np.tile(load(q2), (i1 - i0) // load(q2).size + 1)[:i1 - i0] * (0.18 / 0.26 if mood == 'battle' else 1.0)
+            x2 = np.tile(load(q2), (i1 - i0) // load(q2).size + 1)[:i1 - i0] * (BED_BATTLE / BED_CALM if mood == 'battle' else 1.0)
             f_ = min(int(0.08 * SR), (i1 - i0) // 2); x2[:f_] *= np.linspace(0, 1, f_); x2[-f_:] *= np.linspace(1, 0, f_); bed[max(0, i0 - f_):i0] *= np.linspace(1, 0, min(f_, i0)); bed[i0:i1] = x2
-        duck = 1 - (1 - db(duck_db)) * np.clip(smooth(talkmask, int(0.3 * SR)) * 1.5, 0, 1)   # -6 dB under talk
+        duck = 1 - (1 - db(duck_db)) * np.clip(smooth(talkmask, int(0.3 * SR)) * 1.5, 0, 1)   # -10 dB under talk: the bed must never sit on the dialogue
         env = np.minimum(1, np.arange(N) / (0.8 * SR)) * np.minimum(1, (N - np.arange(N)) / (1.2 * SR))
-        bed = bed * duck * env * (0.26 if mood == 'battle' else 0.18); L += bed; R += bed   # a BED under sfx/voice: 0.5 was the loudest layer and buried them (critic R151)
+        bed = bed * duck * env * (BED_BATTLE if mood == 'battle' else BED_CALM); L += bed; R += bed   # a BED under sfx/voice: 0.5 was the loudest layer and buried them (critic R151)
     return np.stack([L, R], 1).astype('<f4')
 
 
@@ -303,7 +305,7 @@ def ass(talks, path, story=None):
     ts = lambda t: f'{int(t // 3600)}:{int(t % 3600 // 60):02d}:{t % 60:05.2f}'
     h = ("[Script Info]\nScriptType: v4.00+\nPlayResX: 1080\nPlayResY: 1920\nWrapStyle: 2\n\n[V4+ Styles]\n"
          "Format: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding\n"
-         "Style: Default,Arial Black,118,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,9,3,2,70,70,430,1\n\n"
+         "Style: Default,Bangers,138,&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,0,0,0,0,100,100,1,0,1,8,4,2,70,70,430,1\n\n"
          "[Events]\nFormat: Layer,Start,End,Style,Name,Text,Effect\n".replace('Text,Effect', 'Text').replace('Layer,Start,End,Style,Name,Text', 'Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text'))
     story = story or {}; h = h.replace('\n\n[Events]', '\n' + overlays.style_lines() + '\n[Events]')
     cards = []
@@ -368,7 +370,7 @@ def run(story_path, video=None, out=None, mood=None, voice=True, music=True, see
         for e in ev: print(f"  {e['t']:7.2f}  {e['kind']:<14} {e['who']}")
         for t in talks: print(f"  {t['t']:7.2f}  VOICE {t['who']} {t['dur']:.1f}s {t['text']}")
     wav = os.path.splitext(out)[0] + '.wav' if not out.endswith('.wav') else out
-    master_wav(mix(ev, talks, total, m, voice and not keep_voice, music, seed, -8 if any(t.get('narr') for t in talks) else -6), wav)
+    master_wav(mix(ev, talks, total, m, voice and not keep_voice, music, seed, -12 if any(t.get('narr') for t in talks) else -10), wav)
     if not out.endswith('.wav'):
         cmd = ['ffmpeg', '-v', 'error', '-y', '-i', os.path.abspath(video), '-i', os.path.abspath(wav)]
         with tempfile.TemporaryDirectory() as td:
@@ -378,10 +380,11 @@ def run(story_path, video=None, out=None, mood=None, voice=True, music=True, see
             if g: parts.append(g); mp = '[v]'
             if cap:
                 ass(talks, os.path.join(td, 'c.ass'), story)
-                parts.append(f'{mp}ass=c.ass[w]'); mp = '[w]'
-            if keep_voice:   # the video's own speech stays the voice bus; music and sfx sit under it, ducking left to mix()
-                parts.append(f'[0:a]aresample={SR},aformat=sample_fmts=fltp:channel_layouts=stereo[vo];'
-                             f'[1:a]aformat=sample_fmts=fltp:channel_layouts=stereo[bd];'
+                parts.append(f"{mp}ass=c.ass:fontsdir={FONTS_DIR}[w]"); mp = '[w]'
+            if keep_voice:   # the video's own speech stays the voice bus; music and sfx are gated UNDER it by a real sidechain
+                parts.append(f'[0:a]aresample={SR},aformat=sample_fmts=fltp:channel_layouts=stereo,asplit=2[vo][key];'
+                             f'[1:a]aformat=sample_fmts=fltp:channel_layouts=stereo,volume=-4dB[bd0];'
+                             f'[bd0][key]sidechaincompress=threshold=0.04:ratio=8:attack=15:release=420:makeup=1[bd];'
                              f'[vo][bd]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.89[am]')
                 amap = '[am]'
             if parts: cmd += ['-filter_complex', ';'.join(parts)]

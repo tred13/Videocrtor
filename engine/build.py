@@ -10,7 +10,7 @@ from mathutils import Vector, Euler, Matrix, Quaternion
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 import claude_still as cs, interact as ia, lookat as la, grab as gr, locomotion as lo
-import rig, faces, poses, sets, look, camera, assets, space, staging, affordances, accessories
+import rig, faces, poses, sets, look, camera, assets, space, staging, affordances, accessories, visemes
 import fight
 from fight import FIGHT_KEYS, story_beat as fight_beat
 import run as runm, release
@@ -2247,14 +2247,13 @@ def build(spec, log):
             face_sched[b['who']][max(0, f - 2)] = b.get('_lib') or b['face']; face_seq[b['who']].append((f, b.get('_lib') or b['face']))
             flap_fr[b['who']].discard(max(0, f - 2))
             if b.get('_req'): log.setdefault('face_req', []).append([round(f / fps, 3), b['who'], b['_req']])   # written emotion at its real (retimed) time
-        if 'talk' in b:   # dialogue: mouth flaps (open twin of the current expression) every 3-5 frames, optional hand gestures
+        if 'talk' in b:   # dialogue: the mouth follows the measured line, or flaps on a timer when there is no measurement yet
             sch = face_sched[b['who']]; base = sch[max(k for k in sch if k <= f)] if any(k <= f for k in sch) else 'smile'
             base = base[:-5] if base.endswith('_talk') else base
             if base in faces.TALKABLE:
-                rng_t = random.Random(f); ft = f; open_ = True; f_end_t = f + F(b['talk'], fps)
-                while ft < f_end_t:
-                    sch[ft] = base + '_talk' if open_ else base; flap_fr[b['who']].add(ft); open_ = not open_; ft += rng_t.choice((3, 4, 4, 5))
-                sch[f_end_t] = base; flap_fr[b['who']].add(f_end_t)
+                cues = b.get('visemes') or []   # Rhubarb cues (scripts/voices.py --sync): the mouth follows the sound itself
+                for ft, kind in visemes.schedule(base, f, b['talk'], fps, cues, random.Random(f).choice).items():
+                    sch[ft] = kind; flap_fr[b['who']].add(ft)
             if b.get('gesture', True):
                 # TALK GESTURES v2 (critic R195: 'one repeated talk gesture, arm slabs'): each line plays its own run of gestures
                 # from poses.TALK, picked by the line's mood (face + say) and seeded per speaker + line, on an uneven rhythm.

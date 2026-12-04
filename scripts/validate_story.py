@@ -179,6 +179,12 @@ def check_scene(scene, index, names):
                 err("%s: a spoken line needs \"talk\": seconds" % bwhere)
         if "talk" in beat and (not number(beat["talk"]) or not 0.2 <= beat["talk"] <= 6):
             err("%s.talk: between 0.2 and 6 seconds" % bwhere)
+        if "visemes" in beat:   # written by scripts/voices.py --sync (Rhubarb), not by hand: [seconds, A-F|G|H|X]
+            ok = isinstance(beat["visemes"], list) and all(
+                isinstance(v, list) and len(v) == 2 and number(v[0]) and v[1] in ("A", "B", "C", "D", "E", "F", "G", "H", "X")
+                for v in beat["visemes"])
+            if not ok:
+                err("%s.visemes: [[seconds, A-F|G|H|X], ...] from scripts/voices.py --sync" % bwhere)
 
     shots = scene.get("shots")
     if shots is None:

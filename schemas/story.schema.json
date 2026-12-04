@@ -254,6 +254,21 @@
                 "minimum": 0.2,
                 "maximum": 6
               },
+              "visemes": {
+                "description": "Mouth shape cues written by scripts/voices.py --sync (Rhubarb Lip Sync): [seconds, A-F|G|H|X] pairs, seconds from the line start.",
+                "type": "array",
+                "maxItems": 240,
+                "items": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "prefixItems": [
+                    { "type": "number", "minimum": 0 },
+                    { "enum": ["A", "B", "C", "D", "E", "F", "G", "H", "X"] }
+                  ],
+                  "items": false
+                }
+              },
               "face": {
                 "type": "string",
                 "maxLength": 40

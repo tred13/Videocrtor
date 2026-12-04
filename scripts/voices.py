@@ -9,10 +9,33 @@ clip uses Chatterbox's built-in voice, coloured by its seed/exaggeration/cfg_wei
 temperature: that is a variation, not a different person. Distinct voices need a short
 reference WAV per character under voices/refs/.
 """
-import argparse, json, math, os, struct, subprocess, sys, wave
+import argparse, json, math, os, shutil, struct, subprocess, sys, tempfile, wave
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+RHUBARB = os.environ.get('RHUBARB_BIN') or shutil.which('rhubarb') or ''   # https://github.com/DanielSWolf/rhubarb-lip-sync
+
+
+def rhubarb_shapes(path, fps=24):
+    """Mouth shapes for one spoken WAV, from Rhubarb Lip Sync (A-F + X silence), as [[seconds, shape], ...].
+    Rhubarb is the reference tool for this: it reads the audio, not the text, so the mouth follows what was actually
+    spoken rather than a guessed rhythm. Returns [] when Rhubarb is not installed (the render then flaps on a timer)."""
+    if not RHUBARB:
+        return []
+    with tempfile.TemporaryDirectory() as td:
+        out = Path(td) / 'cues.json'
+        r = subprocess.run([RHUBARB, '-f', 'json', '--machineReadable', '--extendedShapes', 'GHX',
+                            '-o', str(out), str(path)], capture_output=True, text=True)
+        if r.returncode != 0 or not out.exists():
+            print(f'  rhubarb failed on {path.name}: {(r.stderr or r.stdout).strip()[:200]}')
+            return []
+        data = json.loads(out.read_text(encoding='utf-8'))
+    cues, last = [], None
+    for cu in data.get('mouthCues', []):
+        shape = cu['value']; t = round(float(cu['start']), 3)
+        if shape != last:
+            cues.append([t, shape]); last = shape
+    return cues
 
 
 def timeline(story):
@@ -75,17 +98,19 @@ def wav_seconds(path):
         return round(w.getnframes() / float(w.getframerate()), 3)
 
 
-def sync_story(story, made, sp):
+def sync_story(story, made, sp, shapes=None):
     """Write story.synced.json: every talk beat carries the length Chatterbox actually spoke.
     The engine mouth follows 'talk', so the render has to run on this file, not on the authored one."""
     out = json.loads(json.dumps(story)); beats = [(i, j, b) for i, sc in enumerate(out['scenes'])
                                                  for j, b in enumerate(sc.get('beats', [])) if b.get('say')]
     rows, clamped, overrun = [], [], []
-    for (i, j, b), (p, ln, _s, _sr) in zip(beats, made):
+    for idx_n, ((i, j, b), (p, ln, _s, _sr)) in enumerate(zip(beats, made)):
         raw = wav_seconds(p); talk = min(6.0, max(0.2, round(raw, 2)))
         if talk != round(raw, 2):
             clamped.append((ln['who'], ln['text'], raw, talk))
         b['talk'] = talk
+        if shapes is not None and shapes.get(idx_n):
+            b['visemes'] = [[round(min(float(t), talk), 3), sh] for t, sh in shapes[idx_n]]
         rows.append((ln['start'], ln['who'], float(story['scenes'][i]['beats'][j].get('talk') or 0), talk, ln['text']))
         nxt = min([x['t'] for x in out['scenes'][i]['beats'] if x.get('t', 0) > b['t']] + [float(out['scenes'][i]['seconds'])])
         if b['t'] + talk > nxt + 0.05:
@@ -195,7 +220,12 @@ def main():
     else:
         made = stub_lines(lines, chars, defaults, outdir) if a.stub else real_lines(lines, chars, defaults, a.device, outdir)
     if a.sync:
-        sync_story(story, made, sp)
+        shapes = {n: rhubarb_shapes(p) for n, (p, _l, _s, _r) in enumerate(made)}   # stub tones included: it checks the wiring
+        got = sum(1 for v in shapes.values() if v)
+        print(f'lip sync: Rhubarb shapes for {got}/{len(made)} lines' if RHUBARB else
+              'lip sync: rhubarb not found (pip/apt do not ship it): the mouth falls back to timed flaps. '
+              'Download a release from https://github.com/DanielSWolf/rhubarb-lip-sync/releases and put it on PATH or RHUBARB_BIN')
+        sync_story(story, made, sp, shapes)
 
     track = build_track(made, total, outdir / 'voice_track.wav')
     print('track:', track)
