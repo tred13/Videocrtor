@@ -16,6 +16,31 @@ ROOT = Path(__file__).resolve().parents[1]
 RHUBARB = os.environ.get('RHUBARB_BIN') or shutil.which('rhubarb') or ''   # https://github.com/DanielSWolf/rhubarb-lip-sync
 
 
+def energy_shapes(path, step=0.04):
+    """Mouth shapes from the WAV's own loudness, used when Rhubarb is missing: open on a voiced 40 ms, closed on a gap.
+    Coarser than phonemes but still driven by the audio, so the mouth can never run on a timer against the voice."""
+    with wave.open(str(path), 'rb') as w:
+        sr, ch, sw, n = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()
+        raw = w.readframes(n)
+    if sw != 2:
+        return []
+    import array
+    a = array.array('h'); a.frombytes(raw)
+    if ch > 1: a = a[::ch]
+    win = max(1, int(step * sr))
+    levels = [max(abs(v) for v in a[i:i + win]) for i in range(0, len(a) - win, win)]
+    if not levels:
+        return []
+    loud = max(levels); quiet = sorted(levels)[len(levels) // 10]
+    on = quiet + (loud - quiet) * 0.22
+    cues, last = [], 'X'
+    for i, lv in enumerate(levels):
+        shape = 'C' if lv > on else 'X'
+        if shape != last:
+            cues.append([round(i * step, 3), shape]); last = shape
+    return cues
+
+
 def rhubarb_shapes(path, fps=24):
     """Mouth shapes for one spoken WAV, from Rhubarb Lip Sync (A-F + X silence), as [[seconds, shape], ...].
     Rhubarb is the reference tool for this: it reads the audio, not the text, so the mouth follows what was actually
@@ -90,6 +115,32 @@ def write_wav(path, samples, sr):
     with wave.open(str(path), 'wb') as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
         w.writeframes(b''.join(struct.pack('<h', max(-32768, min(32767, int(s * 32767)))) for s in samples))
+
+
+def trim_leading_silence(path, sr_hint=None):
+    """Cut the dead air before a line starts, so the mouth opens on the first sound, not 100-400 ms before it.
+    Chatterbox pads every take; the engine places the WAV at the beat time, so that pad made the mouth lead the voice
+    (and a late onset made it trail). Rhubarb cues are read AFTER this, so they stay on the audio either way."""
+    with wave.open(str(path), 'rb') as w:
+        sr, ch, sw, n = w.getframerate(), w.getnchannels(), w.getsampwidth(), w.getnframes()
+        raw = w.readframes(n)
+    if sw != 2:
+        return 0.0
+    import array
+    a = array.array('h'); a.frombytes(raw)
+    if ch > 1: a = a[::ch]
+    peak = max(1, max(abs(v) for v in a[:sr])) if len(a) > sr else 1
+    thresh = max(250, int(peak * 0.04))
+    start = next((i for i, v in enumerate(a) if abs(v) > thresh), 0)
+    pre = int(0.03 * sr)   # 30 ms of the breath before the first consonant: cutting it flush clicks
+    start = max(0, start - pre)
+    if start < int(0.02 * sr):
+        return 0.0         # already tight
+    kept = a[start:]
+    with wave.open(str(path), 'wb') as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr)
+        w.writeframes(kept.tobytes())
+    return round(start / sr, 3)
 
 
 def wav_seconds(path):
@@ -220,11 +271,14 @@ def main():
     else:
         made = stub_lines(lines, chars, defaults, outdir) if a.stub else real_lines(lines, chars, defaults, a.device, outdir)
     if a.sync:
-        shapes = {n: rhubarb_shapes(p) for n, (p, _l, _s, _r) in enumerate(made)}   # stub tones included: it checks the wiring
+        trimmed = [trim_leading_silence(p) for p, _l, _s, _r in made]   # the mouth starts on the first sound, not on the pad
+        if any(trimmed):
+            print('trimmed lead-in silence: ' + ', '.join(f'{t:.2f}s' for t in trimmed if t))
+        shapes = {n: (rhubarb_shapes(p) or energy_shapes(p)) for n, (p, _l, _s, _r) in enumerate(made)}   # Rhubarb phonemes; loudness when it is missing
         got = sum(1 for v in shapes.values() if v)
-        print(f'lip sync: Rhubarb shapes for {got}/{len(made)} lines' if RHUBARB else
-              'lip sync: rhubarb not found (pip/apt do not ship it): the mouth falls back to timed flaps. '
-              'Download a release from https://github.com/DanielSWolf/rhubarb-lip-sync/releases and put it on PATH or RHUBARB_BIN')
+        print(('lip sync: Rhubarb phonemes for %d/%d lines' if RHUBARB else
+               'lip sync: rhubarb missing -> loudness-driven mouth for %d/%d lines (install it for phoneme shapes: '
+               'https://github.com/DanielSWolf/rhubarb-lip-sync/releases)') % (got, len(made)))
         sync_story(story, made, sp, shapes)
 
     track = build_track(made, total, outdir / 'voice_track.wav')

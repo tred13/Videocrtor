@@ -79,7 +79,8 @@ def walk_spans(beats, rep, pos, fps):
 
 SCENE_OFFS = []   # absolute start second of every scene (cards / split / freeze need it)
 FREEZES = []   # (abs t, dur, label) from beat key 'freeze'
-BED_CALM, BED_BATTLE = 0.12, 0.17   # music bed gain (was .18/.26: louder than the voices) with a -10 dB duck under every line
+BED_CALM, BED_BATTLE = 0.05, 0.07   # music bed gain: a floor under the dialogue, not a second voice (measured: .26/.18 buried the lines)
+BED_LOWPASS = 'lowpass=f=2400,highpass=f=55'   # the bed gives up the 300-3500 Hz speech band so it can never compete with a voice
 MUSIC_SEGS = []   # (start s, end s, mood) per scene with its own 'music' (filled by extract_events, used by mix)
 
 
@@ -221,7 +222,7 @@ def smooth(x, win):
     return np.concatenate([y[win // 2:], np.full(win // 2, y[-1])])[:x.size]
 
 
-def mix(story_events, talks, total, mood, voice=True, music=True, seed=1, duck_db=-10):
+def mix(story_events, talks, total, mood, voice=True, music=True, seed=1, duck_db=-16):
     rng = random.Random(seed); N = int((total + 0.8) * SR); L = np.zeros(N); R = np.zeros(N)
     def put(x, t, g, pan=0.0):
         i = int(max(0, t) * SR); x = x[:max(0, N - i)]
@@ -277,11 +278,12 @@ def loudness(path):
 PRE = 'acompressor=threshold=0.1:ratio=3:attack=5:release=80,alimiter=limit=0.7:level=false'   # tame transients so loudnorm can reach -14
 
 
-def master_wav(stereo, out_wav):
-    """loudnorm two-pass: -14 LUFS integrated, TP <= -1 dBTP."""
+def master_wav(stereo, out_wav, target=-14.0):
+    """loudnorm two-pass to `target` LUFS integrated, TP <= -2 dBTP. A bed-only track (keep-voice) is mastered far
+    lower: normalising it to -14 turned the music back up to the level of the dialogue it is supposed to sit under."""
     tmp = out_wav + '.raw.wav'
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'f32le', '-ar', str(SR), '-ac', '2', '-i', 'pipe:0', tmp], input=stereo.tobytes(), check=True)
-    tgt = 'I=-14:TP=-2:LRA=11'   # TP -2 + limiter 0.8 leaves AAC headroom (homework -14.8 LUFS / -1.2 dBFS); TP -1 overshot and needed trims
+    tgt = f'I={target:g}:TP=-2:LRA=11'   # TP -2 + limiter 0.8 leaves AAC headroom (homework -14.8 LUFS / -1.2 dBFS); TP -1 overshot and needed trims
     j = subprocess.run(['ffmpeg', '-nostats', '-i', tmp, '-af', f'{PRE},loudnorm={tgt}:print_format=json', '-f', 'null', '-'], capture_output=True, text=True).stderr
     m = json.loads(j[j.rfind('{'):j.rfind('}') + 1])
     f = f"loudnorm={tgt}:measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}:measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true"
@@ -370,7 +372,8 @@ def run(story_path, video=None, out=None, mood=None, voice=True, music=True, see
         for e in ev: print(f"  {e['t']:7.2f}  {e['kind']:<14} {e['who']}")
         for t in talks: print(f"  {t['t']:7.2f}  VOICE {t['who']} {t['dur']:.1f}s {t['text']}")
     wav = os.path.splitext(out)[0] + '.wav' if not out.endswith('.wav') else out
-    master_wav(mix(ev, talks, total, m, voice and not keep_voice, music, seed, -12 if any(t.get('narr') for t in talks) else -10), wav)
+    master_wav(mix(ev, talks, total, m, voice and not keep_voice, music, seed, -18 if any(t.get('narr') for t in talks) else -16), wav,
+               -30.0 if keep_voice else -14.0)   # a bed under kept voices: no loudness normalisation pulling it back up
     if not out.endswith('.wav'):
         cmd = ['ffmpeg', '-v', 'error', '-y', '-i', os.path.abspath(video), '-i', os.path.abspath(wav)]
         with tempfile.TemporaryDirectory() as td:
@@ -383,8 +386,9 @@ def run(story_path, video=None, out=None, mood=None, voice=True, music=True, see
                 parts.append(f"{mp}ass=c.ass:fontsdir={FONTS_DIR}[w]"); mp = '[w]'
             if keep_voice:   # the video's own speech stays the voice bus; music and sfx are gated UNDER it by a real sidechain
                 parts.append(f'[0:a]aresample={SR},aformat=sample_fmts=fltp:channel_layouts=stereo,asplit=2[vo][key];'
-                             f'[1:a]aformat=sample_fmts=fltp:channel_layouts=stereo,volume=-4dB[bd0];'
-                             f'[bd0][key]sidechaincompress=threshold=0.04:ratio=8:attack=15:release=420:makeup=1[bd];'
+                             f'[1:a]aformat=sample_fmts=fltp:channel_layouts=stereo,volume=-8dB[bd0];'
+                             f'[bd0]lowpass=f=2400,highpass=f=55[bd1];'
+                             f'[bd1][key]sidechaincompress=threshold=0.03:ratio=12:attack=8:release=350:makeup=1[bd];'
                              f'[vo][bd]amix=inputs=2:duration=longest:normalize=0,alimiter=limit=0.89[am]')
                 amap = '[am]'
             if parts: cmd += ['-filter_complex', ';'.join(parts)]
