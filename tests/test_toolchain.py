@@ -236,5 +236,54 @@ class ShimCliTests(unittest.TestCase):
         self.assertIn("usage:", result.stdout)
 
 
+class StoryPickerTests(unittest.TestCase):
+    """The notebook picks the story itself: a stale name used to re-render yesterday's story wordlessly."""
+
+    def _picker(self):
+        for cell in load_notebook()["cells"]:
+            source = "".join(cell["source"])
+            if "def pick_story(" in source:
+                start = source.index("def _last_commit(")
+                start = source.rindex("\n", 0, start) + 1
+                return source[start:source.index("STORY, _names = pick_story(STORY)")]
+        raise AssertionError("the notebook has no story picker")
+
+    def _repo(self, directory):
+        stories = {"old_story": 1_700_000_000, "new_story": 1_800_000_000}
+        for name, when in stories.items():
+            os.makedirs(os.path.join(directory, "stories", name))
+            with open(os.path.join(directory, "stories", name, "story.json"), "w") as fh:
+                fh.write("{}\n")
+        for name, when in stories.items():
+            subprocess.run(["git", "add", "stories/" + name], cwd=directory, check=True)
+            env = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t",
+                       GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t",
+                       GIT_AUTHOR_DATE="%d +0000" % when, GIT_COMMITTER_DATE="%d +0000" % when)
+            subprocess.run(["git", "commit", "-qm", name], cwd=directory, env=env, check=True)
+        os.makedirs(os.path.join(directory, "stories", "_template"))
+        with open(os.path.join(directory, "stories", "_template", "story.json"), "w") as fh:
+            fh.write("{}\n")
+
+    def test_default_picks_the_newest_story_and_skips_the_template(self):
+        with tempfile.TemporaryDirectory() as td:
+            subprocess.run(["git", "init", "-q"], cwd=td, check=True)
+            self._repo(td)
+            before = os.getcwd()
+            os.chdir(td)
+            try:
+                ns = {"os": os, "glob": __import__("glob"), "subprocess": subprocess}
+                exec(self._picker(), ns)
+                self.assertEqual(ns["pick_story"]("auto")[0], "new_story")
+                self.assertEqual(ns["pick_story"]("old_story")[0], "old_story")
+                with self.assertRaises(SystemExit):
+                    ns["pick_story"]("gone_story")
+            finally:
+                os.chdir(before)
+
+    def test_notebook_defaults_to_auto(self):
+        first = "".join(load_notebook()["cells"][1]["source"])
+        self.assertIn('STORY  = "auto"', first, "a pinned default is how the old story kept coming back")
+
+
 if __name__ == "__main__":
     unittest.main()
