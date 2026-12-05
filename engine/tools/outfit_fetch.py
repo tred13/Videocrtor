@@ -54,7 +54,10 @@ def log_rows():
 def thumb(tid):
     """Template image asset id -> thumbnail 'Image' 700x669 PNG = the template itself (alpha kept), public, no login."""
     d = json.loads(get(f'https://thumbnails.roblox.com/v1/assets?assetIds={tid}&size=700x700&format=Png'))['data'][0]
-    return get(d['imageUrl']) if d.get('imageUrl') else None
+    if not d.get('imageUrl'): return None
+    # the CDN copy of the 700 px image also serves 720: use it when it answers
+    try: return get(d['imageUrl'].replace('/700/700/', '/720/720/'))
+    except Exception: return get(d['imageUrl'])
 
 
 def collect():

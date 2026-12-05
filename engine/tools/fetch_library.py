@@ -1,7 +1,8 @@
 """fetch_library.py - rebuild the Roblox character libraries on THIS machine from the shipped id manifest (library/manifest/).
 The public repo ships only ids + our own tags/placement (meta.json); meshes, textures, clothes and animation keys come from Roblox.
   python tools/fetch_library.py status                 what is missing per library
-  python tools/fetch_library.py public                 faces + clothes from Roblox's public image API (no Studio needed)
+  python tools/fetch_library.py public [refresh]       faces + clothes from Roblox's public image API (no Studio needed);
+                                                      refresh re-downloads every file already there (720 px, sharper)
   python tools/fetch_library.py jobs                   write the Studio jobs (Luau + MCP steps) to library/jobs/JOBS.md
   python tools/fetch_library.py collect hair           after the hair jobs ran in Studio: meshes/textures from Studio's cache
   python tools/fetch_library.py collect anims <file>.. after each anims job: the file the MCP saved its result to
@@ -63,14 +64,22 @@ def status():
     print(f"r6 parts {'OK' if r6 else 'missing (optional: authentic head mesh; download the rig at ' + R6_RIG + ', then blender -b <rig .blend> --factory-startup -P tools/extract_r6_parts.py)'}")
 
 
-def public():
+def face_png(tid):
+    """Face texture id -> the largest public PNG: the API caps at 700x700, and the CDN copy of it also serves 720."""
+    from outfit_fetch import get
+    src = json.loads(get(f'https://thumbnails.roblox.com/v1/assets?assetIds={tid}&size=700x700&format=Png'))['data'][0]['imageUrl']
+    try: return get(src.replace('/700/700/', '/720/720/'))
+    except Exception: return get(src)
+
+
+def public(refresh=False):
     from outfit_fetch import get, thumb   # Roblox's own PNGs already carry alpha: Pillow is not needed here
+    todo = manifest if refresh else missing
     for kind, key, fname in (('faces', 'texture_id', 'face.png'), ('outfits', 'template_id', 'template.png')):
-        for m in missing(kind):
+        for m in todo(kind):
             tid = meta(m).get(key)
             try:
-                png = thumb(tid) if kind == 'outfits' else get(json.loads(get(
-                    f'https://thumbnails.roblox.com/v1/assets?assetIds={tid}&size=420x420&format=Png'))['data'][0]['imageUrl'])
+                png = thumb(tid) if kind == 'outfits' else face_png(tid)
             except Exception as e: print('FAIL', kind, m.name, str(e)[:80]); continue
             d = seed(m, kind); (d / fname).write_bytes(png); print('OK', kind, m.name); time.sleep(0.25)
     AURA_DIR.mkdir(parents=True, exist_ok=True)   # anime aura flames: same public thumbnail route, 700 px RGBA
@@ -202,7 +211,7 @@ def collect_set(sid):
 if __name__ == '__main__':
     a = sys.argv[1:] or ['status']
     if a[0] == 'status': status()
-    elif a[0] == 'public': public()
+    elif a[0] == 'public': public(refresh='refresh' in a[1:])
     elif a[0] == 'jobs': jobs()
     elif a[:2] == ['collect', 'hair']: collect_hair()
     elif a[:2] == ['collect', 'anims']: collect_anims(a[2:])
