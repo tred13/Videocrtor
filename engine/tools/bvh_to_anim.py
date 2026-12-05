@@ -29,13 +29,15 @@ I = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 
 
 def load(path):
-    joints, stack, motion, mode = [], [], [], 'hier'
+    joints, stack, motion, mode, ft = [], [], [], 'hier', None
     for line in Path(path).read_text(encoding='utf-8', errors='replace').splitlines():
         s = line.strip()
         if s.startswith('MOTION'):
             mode = 'motion'; continue
         if mode == 'motion':
-            if s and not s.lower().startswith(('frames:', 'frame time:')):
+            if s.lower().startswith('frame time:'):
+                ft = float(s.split(':', 1)[1]) if s.split(':', 1)[1].strip() else None
+            elif s and not s.lower().startswith('frames:'):
                 motion.append([float(x) for x in s.split()])
             continue
         if s.startswith(('ROOT', 'JOINT')):
@@ -50,7 +52,7 @@ def load(path):
         elif s.startswith('CHANNEL'):
             joints[-1]['ch'].extend(s.split()[2:])   # 'CHANNELS 3 Xrotation ...' -> the names, not the count
     order = [ch for j in joints for ch in j['ch']]
-    return joints, motion, order
+    return joints, motion, order, ft
 
 
 def rot(axis, deg):
@@ -117,12 +119,13 @@ def euler_part(M, c0):
     return anims._euler_xyz(R)
 
 
-def convert(path, name='clip', fps=30):
-    joints, motion, order = load(path)
-    have = {j['name'] for j in joints}
+def clip(frames_, fps=30):
+    """(pos, rots) frames keyed by joint name -> the engine's keyframe list (t, parts)."""
+    frames_ = list(frames_)
+    have = {n for pos, rots in frames_ for n in rots}
     body = next((n for n in ('Chest', 'Spine', 'Spine1', 'Torso', 'Hips') if n in have), 'Hips')
     kfs = []
-    for i, (pos, rots) in enumerate(frames(joints, motion, order)):
+    for i, (pos, rots) in enumerate(frames_):
         p, Rb = {}, rots.get(body, I)
         for part, (a, b) in ARM.items():
             if a in have and b in have:
@@ -142,19 +145,27 @@ def convert(path, name='clip', fps=30):
     return kfs
 
 
+def convert(path, name='clip', fps=None):
+    """BVH -> keyframes. fps=None follows the file's own Frame Time (CMU is 120, most rigs 30)."""
+    joints, motion, order, ft = load(path)
+    if fps is None:
+        fps = round(1.0 / ft) if ft else 30
+    return clip(frames(joints, motion, order), fps), fps
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('bvh'); ap.add_argument('slug')
-    ap.add_argument('--fps', type=int, default=30)
+    ap.add_argument('--fps', type=int, default=None, help='default: the file\'s Frame Time line')
     ap.add_argument('--out', default=str(anims.ROOT))
     a = ap.parse_args()
-    kfs = convert(a.bvh, a.slug, a.fps)
+    kfs, fps = convert(a.bvh, a.slug, a.fps)
     d = Path(a.out) / a.slug
     d.mkdir(parents=True, exist_ok=True)
     (d / 'anim.json').write_text(json.dumps({'kf': kfs}), encoding='utf-8')
     (d / 'meta.json').write_text(json.dumps({'slug': a.slug, 'source': Path(a.bvh).name,
-                                             'fps': a.fps, 'frames': len(kfs)}), encoding='utf-8')
-    print('OK', a.slug, len(kfs), 'keyframes ->', d)
+                                             'fps': fps, 'frames': len(kfs)}), encoding='utf-8')
+    print('OK', a.slug, len(kfs), 'keyframes at', fps, 'fps ->', d)
 
 
 if __name__ == '__main__':

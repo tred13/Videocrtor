@@ -12,6 +12,7 @@ numbers are read from the notebook, not written here.
 """
 import ast
 import json
+import math
 import os
 import re
 import subprocess
@@ -362,6 +363,45 @@ class SchemaDriftTests(unittest.TestCase):
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("ACCEPT", r.stdout)
+
+
+class MotionCaptureTests(unittest.TestCase):
+    """The two mocap converters read the frame rate the file states and the skeleton the file describes."""
+
+    def _tools(self):
+        for p in (os.path.join(ROOT, "engine"), os.path.join(ROOT, "engine", "tools")):
+            if p not in sys.path:
+                sys.path.insert(0, p)
+        import bvh_to_anim, amc_to_anim
+        return bvh_to_anim, amc_to_anim
+
+    def test_bvh_frame_time_sets_the_clip_rate(self):
+        bvh_to_anim, _ = self._tools()
+        bvh = os.path.join(tempfile.mkdtemp(), "a.bvh")
+        Path(bvh).write_text(
+            "HIERARCHY\nROOT Hips\n{\n OFFSET 0 0 0\n CHANNELS 3 Zrotation Xrotation Yrotation\n"
+            " JOINT LeftUpLeg\n {\n  OFFSET 0 -1 0\n  CHANNELS 3 Zrotation Xrotation Yrotation\n }\n}\n"
+            "MOTION\nFrames: 2\nFrame Time: 0.008333\n0 0 0 0 0 0\n1 0 0 0 0 0\n", encoding="utf-8")
+        kfs, fps = bvh_to_anim.convert(bvh, "x")
+        self.assertEqual(fps, 120, "CMU records at 120 fps; ignoring Frame Time played every clip four times too slow")
+        self.assertAlmostEqual(kfs[1]["t"], 1 / 120, places=3)
+
+    def test_amc_skeleton_pose_reaches_the_clip(self):
+        _, amc_to_anim = self._tools()
+        d = tempfile.mkdtemp()
+        asf, amc = os.path.join(d, "s.asf"), os.path.join(d, "m.amc")
+        Path(asf).write_text(
+            ":root\n order TX TY TZ RX RY RZ\n axis 0 0 0\n position 0 0 0\n orientation 0 0 0\n"
+            ":bonedata\n begin\n id 1\n name rfemur\n direction 0 -1 0\n length 10\n axis 0 0 0\n dof rx\n end\n"
+            " begin\n id 2\n name rtibia\n direction 0 -1 0\n length 10\n axis 0 0 0\n dof rx\n end\n"
+            " begin\n id 3\n name rfoot\n direction 0 -1 0\n length 1\n axis 0 0 0\n end\n"
+            ":hierarchy\n begin\n root rfemur\n rfemur rtibia\n rtibia rfoot\n end\n", encoding="utf-8")
+        Path(amc).write_text(":FULLY-SPECIFIED\n:DEGREES\n1\nroot 0 17 0 0 0 0\nrfemur 30 0 0\nrtibia 0 0 0\n",
+                             encoding="utf-8")
+        kfs, _ = amc_to_anim.convert(asf, amc, "x", fps=120, src=120)
+        part = kfs[0]["p"]["Right Leg"]
+        angle = math.degrees(math.sqrt(sum(c * c for c in part["r"])))
+        self.assertAlmostEqual(angle, 30, delta=1.5, msg="a 30 degree hip rotation must read back as a 30 degree leg")
 
 
 if __name__ == "__main__":
