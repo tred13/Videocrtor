@@ -12,7 +12,6 @@ ASF/AMC files are not redistributed.
 | clip | CMU take | window |
 | --- | --- | --- |
 | `basketball` | 06_02 | 1.3-4.3 s |
-| `bend_scoop` | 02_06 | 0.16666666666666666-2.47 s |
 | `box` | 13_17 | 19.3-22.3 s |
 | `careful_run` | 77_10 | 4.4-5.74 s |
 | `carry` | 70_01 | 2.75-4.35 s |
