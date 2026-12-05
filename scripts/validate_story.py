@@ -34,7 +34,7 @@ FORMATS = {
 STORY_MOODS = {"battle", "cheery", "chill", "tense"}
 SHOTS = {"wide", "full", "medium", "close", "high", "low"}
 TOP_KEYS = {"title", "format", "header", "mood", "fps", "cast", "scenes"}
-CAST_KEYS = {"name", "shirt", "pants", "hair", "hair_style", "face", "face_family", "skin"}
+CAST_KEYS = {"name", "shirt", "pants", "hair", "hair_style", "face", "face_family", "skin", "outfit", "accessories"}
 
 HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 NAME = re.compile(r"^[A-Za-z][A-Za-z0-9_]*$")
@@ -105,6 +105,16 @@ def check_cast_root(story):
             english(member["face"], "%s.face" % where)
         if "face_family" in member and member["face_family"] not in ("classic", "drawn"):
             err("%s.face_family: classic or drawn" % where)
+        if "outfit" in member:
+            o = member["outfit"]
+            if not isinstance(o, dict):
+                err("%s.outfit: must be an object like {\"shirt\": \"lib:hoodie\"}" % where)
+            else:
+                for k, v in o.items():
+                    if k not in ("shirt", "pants"):
+                        err("%s.outfit: unknown piece %r (shirt or pants)" % (where, k))
+                    elif not isinstance(v, str) or not v.startswith("lib:"):
+                        err("%s.outfit.%s: must be a library tag like lib:hoodie" % (where, k))
     return names
 
 

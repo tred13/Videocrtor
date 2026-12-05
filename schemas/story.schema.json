@@ -267,6 +267,21 @@
             "classic",
             "drawn"
           ]
+        },
+        "outfit": {
+          "type": "object",
+          "description": "Real Roblox classic clothing; transparent parts show the shirt/pants colours",
+          "properties": {
+            "shirt": {
+              "type": "string",
+              "description": "lib:<tag or id> from assets/outfits"
+            },
+            "pants": {
+              "type": "string",
+              "description": "lib:<tag or id> from assets/outfits"
+            }
+          },
+          "additionalProperties": false
         }
       }
     },

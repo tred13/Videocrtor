@@ -1,0 +1,295 @@
+{
+  "title": "The New Crew",
+  "format": "skit",
+  "mood": "cheery",
+  "fps": 30,
+  "cast": [
+    {
+      "name": "Mia",
+      "shirt": "#2E9C9A",
+      "pants": "#2B3A55",
+      "hair": "#7B4B2A",
+      "hair_style": "ponytail",
+      "face": "lib:joyful_smile",
+      "outfit": {
+        "shirt": "lib:hoodie",
+        "pants": "lib:jeans"
+      }
+    },
+    {
+      "name": "Sam",
+      "shirt": "#2B3A55",
+      "pants": "#1B2A35",
+      "hair": "#E8A33D",
+      "hair_style": "spiky",
+      "face": "lib:furious_george",
+      "outfit": {
+        "shirt": "lib:armor"
+      }
+    },
+    {
+      "name": "Leo",
+      "shirt": "#23262B",
+      "pants": "#14181D",
+      "hair": "#2F2A26",
+      "hair_style": "short",
+      "face": "lib:skeptic",
+      "outfit": {
+        "shirt": "lib:suit",
+        "pants": "lib:black_pants"
+      }
+    },
+    {
+      "name": "Zoe",
+      "shirt": "#C4281C",
+      "pants": "#3E4A2E",
+      "hair": "#3B2436",
+      "hair_style": "bun",
+      "face": "lib:goofball",
+      "outfit": {
+        "shirt": "lib:jersey",
+        "pants": "lib:cargo_pants"
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "set": {
+        "preset": "living_room"
+      },
+      "seconds": 8,
+      "cast": [
+        {
+          "name": "Mia",
+          "at": [
+            -6,
+            2
+          ],
+          "yaw": 12
+        },
+        {
+          "name": "Sam",
+          "at": [
+            -2,
+            2
+          ],
+          "yaw": 8
+        },
+        {
+          "name": "Leo",
+          "at": [
+            2,
+            2
+          ],
+          "yaw": -8
+        },
+        {
+          "name": "Zoe",
+          "at": [
+            6,
+            2
+          ],
+          "yaw": -12
+        }
+      ],
+      "beats": [
+        {
+          "t": 0.5,
+          "who": "Mia",
+          "face": "lib:joyful_smile"
+        },
+        {
+          "t": 1.2,
+          "who": "Mia",
+          "talk": 1.8,
+          "say": "New faces, new clothes."
+        },
+        {
+          "t": 3.4,
+          "who": "Sam",
+          "look": "Mia",
+          "talk": 1.6,
+          "say": "This armor is heavy."
+        },
+        {
+          "t": 5.4,
+          "who": "Leo",
+          "look": "Mia",
+          "talk": 1.6,
+          "say": "The suit fits, though."
+        },
+        {
+          "t": 7.0,
+          "who": "Zoe",
+          "talk": 0.8,
+          "say": "Nice."
+        }
+      ],
+      "shots": [
+        {
+          "t": 0,
+          "kind": "wide",
+          "on": [
+            "Mia",
+            "Sam",
+            "Leo",
+            "Zoe"
+          ]
+        },
+        {
+          "t": 1.2,
+          "kind": "medium",
+          "on": [
+            "Mia"
+          ]
+        },
+        {
+          "t": 3.4,
+          "kind": "medium",
+          "on": [
+            "Sam"
+          ]
+        },
+        {
+          "t": 5.4,
+          "kind": "medium",
+          "on": [
+            "Leo"
+          ]
+        },
+        {
+          "t": 7.0,
+          "kind": "medium",
+          "on": [
+            "Zoe"
+          ]
+        }
+      ]
+    },
+    {
+      "set": {
+        "preset": "street",
+        "time": "day"
+      },
+      "seconds": 6,
+      "cast": [
+        {
+          "name": "Zoe",
+          "at": [
+            -3,
+            2
+          ],
+          "yaw": 15
+        },
+        {
+          "name": "Leo",
+          "at": [
+            3,
+            2
+          ],
+          "yaw": -15
+        }
+      ],
+      "beats": [
+        {
+          "t": 1.0,
+          "who": "Zoe",
+          "talk": 1.6,
+          "say": "Walk like you mean it."
+        },
+        {
+          "t": 3.4,
+          "who": "Leo",
+          "look": "Zoe",
+          "talk": 1.6,
+          "say": "I always do."
+        }
+      ],
+      "shots": [
+        {
+          "t": 0,
+          "kind": "wide",
+          "on": [
+            "Zoe",
+            "Leo"
+          ],
+          "keep_two": true
+        },
+        {
+          "t": 1.0,
+          "kind": "medium",
+          "on": [
+            "Zoe"
+          ]
+        },
+        {
+          "t": 3.4,
+          "kind": "medium",
+          "on": [
+            "Leo"
+          ]
+        }
+      ]
+    },
+    {
+      "set": {
+        "preset": "classroom"
+      },
+      "seconds": 6,
+      "cast": [
+        {
+          "name": "Mia",
+          "at": [
+            -2,
+            3
+          ],
+          "yaw": 10
+        },
+        {
+          "name": "Sam",
+          "at": [
+            2,
+            3
+          ],
+          "yaw": -10
+        }
+      ],
+      "beats": [
+        {
+          "t": 0.6,
+          "who": "Sam",
+          "face": "lib:super_happy_joy"
+        },
+        {
+          "t": 1.2,
+          "who": "Sam",
+          "talk": 1.4,
+          "say": "Now look at this face."
+        },
+        {
+          "t": 3.2,
+          "who": "Mia",
+          "face": "lib:know_it_all_grin",
+          "talk": 1.8,
+          "say": "I have seen better."
+        }
+      ],
+      "shots": [
+        {
+          "t": 0,
+          "kind": "close",
+          "on": [
+            "Sam"
+          ]
+        },
+        {
+          "t": 3.2,
+          "kind": "close",
+          "on": [
+            "Mia"
+          ]
+        }
+      ]
+    }
+  ]
+}
