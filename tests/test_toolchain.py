@@ -404,5 +404,45 @@ class MotionCaptureTests(unittest.TestCase):
         self.assertAlmostEqual(angle, 30, delta=1.5, msg="a 30 degree hip rotation must read back as a 30 degree leg")
 
 
+def _part_dir(part, r):
+    """The world direction an R6 part points in, read the way the engine reads a stored rotation."""
+    sys.path.insert(0, os.path.join(ROOT, "engine"))
+    import anims
+    M = anims._rig_rot(r, anims.JOINT.get(part, anims._RJ)[1])
+    return (-M[0][2], -M[1][2], -M[2][2])
+
+
+class ClipLibraryTests(unittest.TestCase):
+    """Every clip on disk must be playable: forward time, known parts, and no limb teleporting between keyframes."""
+
+    def test_every_clip_is_playable(self):
+        root = Path(ROOT) / "engine" / "assets" / "anims"
+        clips = sorted(p for p in root.iterdir() if (p / "anim.json").exists())
+        self.assertTrue(clips, "no clips found")
+        parts = set()
+        for d in clips:
+            with self.subTest(clip=d.name):
+                kfs = json.loads((d / "anim.json").read_text())["kf"]
+                meta = json.loads((d / "meta.json").read_text())
+                self.assertEqual(meta["slug"], d.name)
+                self.assertGreaterEqual(len(kfs), 2)
+                self.assertEqual(kfs[0]["t"], 0.0)
+                self.assertLessEqual(kfs[-1]["t"], 6.5)
+                for a, b in zip(kfs, kfs[1:]):
+                    self.assertGreater(b["t"], a["t"], "keyframes must move forward")
+                    for part, v in b["p"].items():
+                        parts.add(part)
+                        step = math.degrees(max(abs(p - q) for p, q in zip(a["p"][part]["r"], v["r"])))
+                        if part in ("Torso", "Head"):
+                            # an angle wrapped past +-180 reads as a full turn in one frame
+                            self.assertLess(step, 170, f"{part} wraps a whole turn in one keyframe")
+                        else:
+                            # R6 limbs are cylinders: what the viewer sees is where the limb points
+                            da, db = _part_dir(part, a["p"][part]["r"]), _part_dir(part, b["p"][part]["r"])
+                            turned = math.degrees(math.acos(max(-1, min(1, sum(x * y for x, y in zip(da, db))))))
+                            self.assertLess(turned, 135, f"{part} teleports {turned:.0f} deg in one keyframe")
+        self.assertEqual(parts, {"Right Leg", "Left Leg", "Right Arm", "Left Arm", "Torso", "Head"})
+
+
 if __name__ == "__main__":
     unittest.main()

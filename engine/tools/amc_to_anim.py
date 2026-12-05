@@ -117,6 +117,45 @@ def pose(bones, parent, order, root, frame):
     return pos, rot
 
 
+def _continuous(frames_):
+    """AMC stores every angle modulo a turn, so a bone crossing +-180 jumps. Make each channel continuous first,
+    otherwise interpolating between two frames sweeps the limb the long way round through zero."""
+    width = {}
+    for f in frames_:
+        for b, vals in f.items():
+            width[b] = max(width.get(b, 0), len(vals))
+    for b, n in width.items():
+        prev = [None] * n
+        for f in frames_:
+            v = f.get(b)
+            if not v: continue
+            for j in range(3 if b == 'root' else 0, min(n, len(v))):
+                if prev[j] is not None:
+                    v[j] += 360.0 * round((prev[j] - v[j]) / 360.0)
+                prev[j] = v[j]
+    return frames_
+
+
+def _smooth(frames_, passes=1):
+    """[1 2 1] over the recording's own frames: mocap has single-frame angle spikes that read as a limb teleporting
+    once the clip is resampled to 30 fps."""
+    for _ in range(passes):
+        for b in {k for f in frames_ for k in f}:
+            n = max(len(f.get(b, ())) for f in frames_)
+            seq = [f.get(b) for f in frames_]
+            for j in range(3 if b == 'root' else 0, n):
+                col = [s[j] if s and j < len(s) else None for s in seq]
+                keep = [i for i, v in enumerate(col) if v is not None]
+                for i, v in enumerate(col):
+                    if v is None or not 0 < i < len(col) - 1: continue
+                    lo, hi = col[i - 1], col[i + 1]
+                    if lo is None or hi is None: continue
+                    col[i] = (lo + 2 * v + hi) / 4.0
+                for i in keep:
+                    seq[i][j] = col[i]
+    return frames_
+
+
 def _mix(a, b, j, f):
     """linear blend of one dof value between two AMC frames; a missing channel in 'b' holds 'a'."""
     if j >= len(b): return a
@@ -126,7 +165,7 @@ def _mix(a, b, j, f):
 def convert(asf, amc, slug, start=0.0, end=None, fps=30, src=120):
     """ASF+AMC -> (keyframes, meta). Samples at 'fps', drops root translation, turns the first facing to +Z."""
     bones, parent, order, root = load_asf(asf)
-    frames_ = load_amc(amc)
+    frames_ = _smooth(_continuous(load_amc(amc)))
     i0 = max(0, int(round(start * src)))
     i1 = len(frames_) if end is None else min(len(frames_), int(round(end * src)))
     picked = []

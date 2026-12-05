@@ -114,9 +114,31 @@ def rig_vec(x, y, z, c0):
     return (math.radians(x), math.radians(z), math.radians(y))
 
 
+def _rotvec(R):
+    """rotation matrix -> the shortest rotation vector (axis times angle)."""
+    ang = math.acos(max(-1.0, min(1.0, (R[0][0] + R[1][1] + R[2][2] - 1) / 2)))
+    if ang < 1e-7: return (0.0, 0.0, 0.0)
+    s = math.sin(ang)
+    return ((R[2][1] - R[1][2]) / (2 * s) * ang, (R[0][2] - R[2][0]) / (2 * s) * ang,
+            (R[1][0] - R[0][1]) / (2 * s) * ang)
+
+
+def part_vec(M, c0):
+    """A part's world rotation -> the Pose rotation vector for it (the engine conjugates by c0, so undo that).
+    Three euler angles put back together lost up to 1.87 of the matrix on a twisted chest."""
+    return _rotvec(anims._mm(anims._mm(tr(c0), M), c0))
+
+
 def euler_part(M, c0):
     R = anims._mm(anims._mm(tr(c0), anims._mm(anims._mm(anims._t(anims._P), M), anims._P)), c0)
     return anims._euler_xyz(R)
+
+
+def _same_turn(angles, prev):
+    """Torso/Head angles are read modulo a turn; keep each axis on the turn nearest the previous frame, so a yaw
+    crossing +-180 does not snap a full circle in one frame."""
+    if prev is None: return angles
+    return tuple(a + 360.0 * round((p - a) / 360.0) for a, p in zip(angles, prev))
 
 
 def clip(frames_, fps=30):
@@ -125,6 +147,7 @@ def clip(frames_, fps=30):
     have = {n for pos, rots in frames_ for n in rots}
     body = next((n for n in ('Chest', 'Spine', 'Spine1', 'Torso', 'Hips') if n in have), 'Hips')
     kfs = []
+    prev_body = prev_head = None
     for i, (pos, rots) in enumerate(frames_):
         p, Rb = {}, rots.get(body, I)
         for part, (a, b) in ARM.items():
@@ -136,11 +159,9 @@ def clip(frames_, fps=30):
                 p[part] = {'r': part_from_dir(to_rig(apply(tr(rots.get('Hips', I)), sub(pos[b], pos[a]))), anims.JOINT[part][1]),
                            'e': 'Linear', 'd': 'In'}
         if 'Chest' in have or 'Spine' in have:
-            x, y, z = euler_part(Rb, anims._RJ)
-            p['Torso'] = {'r': rig_vec(x, y, z, anims._RJ), 'e': 'Linear', 'd': 'In'}
+            p['Torso'] = {'r': part_vec(Rb, anims._RJ), 'e': 'Linear', 'd': 'In'}
         if 'Head' in have:
-            x, y, z = euler_part(mul(tr(Rb), rots['Head']), anims._RJ)
-            p['Head'] = {'r': rig_vec(x, y, z, anims._RJ), 'e': 'Linear', 'd': 'In'}
+            p['Head'] = {'r': part_vec(mul(tr(Rb), rots['Head']), anims._RJ), 'e': 'Linear', 'd': 'In'}
         kfs.append({'t': round(i / fps, 3), 'p': p})
     return kfs
 
