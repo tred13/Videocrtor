@@ -33,6 +33,8 @@ def energy_shapes(path, step=0.04):
         return []
     loud = max(levels); quiet = sorted(levels)[len(levels) // 10]
     on = quiet + (loud - quiet) * 0.22
+    if loud - quiet < max(64, loud * 0.05):   # flat or clipped line: no contrast to split on, open above half the peak
+        on = loud * 0.5
     cues, last = [], 'X'
     for i, lv in enumerate(levels):
         shape = 'C' if lv > on else 'X'
