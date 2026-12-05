@@ -84,7 +84,7 @@ def public(refresh=False):
             d = seed(m, kind); (d / fname).write_bytes(png); print('OK', kind, m.name); time.sleep(0.25)
     AURA_DIR.mkdir(parents=True, exist_ok=True)   # anime aura flames: same public thumbnail route, 700 px RGBA
     for i in AURA_IDS:
-        if (AURA_DIR / f'{i}.png').exists(): continue
+        if (AURA_DIR / f'{i}.png').exists() and not refresh: continue
         try: (AURA_DIR / f'{i}.png').write_bytes(thumb(i)); print('OK aura', i); time.sleep(0.25)
         except Exception as e: print('FAIL aura', i, str(e)[:80])
     status()
