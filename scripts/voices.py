@@ -279,6 +279,18 @@ def main():
         print(('lip sync: Rhubarb phonemes for %d/%d lines' if RHUBARB else
                'lip sync: rhubarb missing -> loudness-driven mouth for %d/%d lines (install it for phoneme shapes: '
                'https://github.com/DanielSWolf/rhubarb-lip-sync/releases)') % (got, len(made)))
+        report = [(ln['start'], ln['who'], ln['talk'], wav_seconds(p), len(shapes[n]))
+                  for n, (p, ln, _s, _r) in enumerate(made)]
+        drift = [abs(real - was) for _st, _w, was, real, _c in report if was > 0]
+        print('SYNC REPORT  start  who       authored  spoken  cues')
+        for st, who, was, real, cues in report:
+            print(f'             {st:6.2f}  {who:<8}  {was:5.2f}  {real:5.2f}  {cues:4d}'
+                  + ('' if cues else '   <- no shapes: mouth will flap, not read the sound'))
+        if drift:
+            print(f'SYNC REPORT  mean |authored - spoken| = {sum(drift) / len(drift):.2f}s, worst {max(drift):.2f}s')
+        no_cues = sorted({r[1] for r in report if not r[4]})
+        print('SYNC VERDICT ' + ('rhubarb ' + ('OK' if not no_cues else f'PARTIAL: no cues for {no_cues}') if RHUBARB
+                                 else 'rhubarb MISSING -> mouth is a guess, install it before judging lip sync'))
         sync_story(story, made, sp, shapes)
 
     track = build_track(made, total, outdir / 'voice_track.wav')

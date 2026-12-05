@@ -121,7 +121,8 @@ def lib_image(name, kind):
     nm = 'face_lib_' + slug + twin
     img = bpy.data.images.get(nm)
     if img is None and not twin:
-        img = bpy.data.images.load(str(m['dir'] / 'face.png'), check_existing=False); img.name = nm
+        hi = m['dir'] / 'face_hi.png'   # vectorized 1440 px copy when the library was sharpened (tools/vectorize_faces.py)
+        img = bpy.data.images.load(str(hi if hi.exists() else m['dir'] / 'face.png'), check_existing=False); img.name = nm
         img.alpha_mode = 'STRAIGHT'; img.pack()
     elif img is None:
         src = lib_image(name, 'lib:' + slug); W, H = src.size
