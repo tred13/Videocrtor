@@ -1,7 +1,8 @@
 """look.py - lighting/colour presets + render tiers.
 Preset 'soft_window' = Codex cook20 lights (positions scaled by sets.K, energy x K^2 to keep the same light on the subject),
-AgX Medium High Contrast, exposure -0.25. Tiers: draft (Workbench), look (Cycles 8 spp 50%), final (Cycles 32 spp 100%),
-hq (cloud farm look), mid / preview (the hq look on the local GPU at 50 %, 32 / 8 spp + OIDN, resumable, upscaled to 1080x1920).
+AgX Medium High Contrast, exposure -0.25. Tiers: draft (Cycles 32 spp 50%), look (Cycles 16 spp 50%),
+final (Cycles 64 spp 100% at the story frame, e.g. 1080x1920), hq (final + motion blur + bloom), mid / preview (the hq look on the local
+GPU at 50 % / 30 %, 48 / 16 spp + OIDN, resumable, Lanczos to 1080x1920 at assembly).
 Look/final/HQ concentrate light on the cast; draft retains the base lighting and grade."""
 import os, math, time
 try:
@@ -406,6 +407,8 @@ def _bloom(sc, strength=0.35, threshold=1.0, atmosphere=False):
         ng = bpy.data.node_groups.new('Look atmosphere', 'CompositorNodeTree')
         ng['look_atmosphere'] = True
     for nd in list(ng.nodes): ng.nodes.remove(nd)
+    if atmosphere:   # the pass must be on before the Render Layers node exists, or that node has no Mist socket to link
+        for layer in sc.view_layers: layer.use_pass_mist = True
     if not any(i.in_out == 'OUTPUT' for i in ng.interface.items_tree):
         ng.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor')
     if sc.get('lowkey_active'):
@@ -685,8 +688,8 @@ def _daylight(sc, enabled):
     sc.view_settings.look = 'AgX - Punchy' if enabled else sc['daylight_look']
 
 
-LOCAL = {'mid': 32, 'preview': 8}   # local GPU tiers -> spp: the cloud hq look at 50 % (540x960), Lanczos to 1080x1920 at assembly
-LOCAL_THRESHOLD = {'mid': 0.02, 'preview': 0.05}   # adaptive stop for those caps: clean pixels finish early, the spp stays the ceiling
+LOCAL = {'mid': 48, 'preview': 16}   # local GPU tiers -> spp: the hq look at 50 % (mid, 540x960) / 30 % (preview), Lanczos to 1080x1920 at assembly
+LOCAL_THRESHOLD = {'mid': 0.03, 'preview': 0.08}   # adaptive stop for those caps: clean pixels finish early, the spp stays the ceiling
 
 
 def alpha_mode(sc, keep, shadow=True):
@@ -809,8 +812,11 @@ def upscale(out, up, size=(1080, 1920)):
 def tier(sc, name, device=None):
     if name in LOCAL:   # mid / preview: the hq tier + farm_hq's per-shot fixes, then local resolution and samples
         tier(sc, 'hq', device=device); hq_shots(sc)
-        sc.render.resolution_percentage, sc.cycles.samples = 50, LOCAL[name]
+        sc.render.resolution_percentage, sc.cycles.samples = 50 if name == 'mid' else 30, LOCAL[name]
         sc.cycles.adaptive_threshold = LOCAL_THRESHOLD[name]
+        print('RENDER TIER', name, f'{int(sc.render.resolution_x * sc.render.resolution_percentage / 100)}x{int(sc.render.resolution_y * sc.render.resolution_percentage / 100)}',
+              sc.cycles.samples, 'spp', sc.cycles.max_bounces, 'bounces', 'adaptive', sc.cycles.adaptive_threshold,
+              'OIDN' + ('-GPU' if getattr(sc.cycles, 'denoising_use_gpu', False) else '-CPU'), flush=True)
         return
     r = sc.render
     atmosphere = name != 'draft' and os.environ.get('LOOK_ATMOSPHERE', '1') != '0'
@@ -838,7 +844,8 @@ def tier(sc, name, device=None):
         if o.name.startswith('VFX weather'): o.hide_render = not atmosphere
     if not atmosphere and name != 'hq' and sc.compositing_node_group and sc.compositing_node_group.get('look_atmosphere'):
         sc.compositing_node_group = None
-    r.resolution_x, r.resolution_y = (v // 2 for v in frame_size(sc))   # B1: half of the story frame (default 540x960)
+    r.resolution_x, r.resolution_y = frame_size(sc)   # the story frame itself (default 1080x1920). Rendering half of it and blowing it up
+    # with Lanczos was the soft, washed picture: the tiers below shrink it with resolution_percentage when they want to be cheap instead.
     r.image_settings.file_format = 'PNG'
     r.engine = 'CYCLES'   # the only engine this pipeline renders with: Workbench and EEVEE both need a GL context,
     sc.cycles.denoiser = 'OPENIMAGEDENOISE'   # Blender's default denoiser is OptiX on an NVIDIA card, and Colab's bpy
@@ -856,15 +863,19 @@ def tier(sc, name, device=None):
         sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.06   # flat walls finish early, faces/edges still reach 32
         r.use_persistent_data = True
     else:
-        sc.cycles.use_denoising = True; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 3; sc.cycles.glossy_bounces = 3
-        r.use_persistent_data = True
-        sc.cycles.samples, r.resolution_percentage = (8, 50) if name == 'look' else (32, 100)
-        if name == 'hq':   # TRUE high quality (cloud A100s): native 1080x1920, 128 spp + denoise, motion blur, bloom on highlights
-            (r.resolution_x, r.resolution_y), r.resolution_percentage = frame_size(sc), 100
-            sc.cycles.samples = 128; sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.01
-            sc.cycles.max_bounces = 8; sc.cycles.diffuse_bounces = 4; sc.cycles.glossy_bounces = 4
+        # The measured fast configuration (T4, 4.2.3): 64 spp + adaptive stop + 4 bounces + OIDN on the card. Bounces past 4 buy
+        # almost nothing in these matte, boxy sets and every extra bounce is paid on all 64 samples, so 4 is the cap everywhere.
+        sc.cycles.use_denoising = True; sc.cycles.max_bounces = 4; sc.cycles.diffuse_bounces = 3; sc.cycles.glossy_bounces = 3
+        r.use_persistent_data = True   # shaders survive the frame: only the first frame pays the 30-40 s compile
+        sc.cycles.use_adaptive_sampling = True   # flat walls stop at the threshold, faces and edges keep sampling
+        if name == 'look': sc.cycles.samples, r.resolution_percentage, sc.cycles.adaptive_threshold = 16, 50, 0.08
+        else: sc.cycles.samples, r.resolution_percentage, sc.cycles.adaptive_threshold = 64, 100, 0.05
+        if name == 'hq':   # the farm look: native 1080x1920 + motion blur + bloom. Same 64 spp as final, so it costs the same render
             r.use_motion_blur = True; r.motion_blur_shutter = 0.35   # short shutter: snappy Roblox moves stay crisp, fast ones streak a little
         if atmosphere or name == 'hq': _bloom(sc, atmosphere=atmosphere)
+    print('RENDER TIER', name or 'final', f'{int(r.resolution_x * r.resolution_percentage / 100)}x{int(r.resolution_y * r.resolution_percentage / 100)}',
+          sc.cycles.samples, 'spp', sc.cycles.max_bounces, 'bounces', 'adaptive', round(sc.cycles.adaptive_threshold, 3),
+          'OIDN' + ('-GPU' if getattr(sc.cycles, 'denoising_use_gpu', False) else '-CPU'), flush=True)
     want = device or os.environ.get('RENDER_DEV')
     pr = bpy.context.preferences.addons['cycles'].preferences
     for dev in [want] if want else ['OPTIX', 'CUDA', 'HIP', 'METAL', 'ONEAPI']:   # auto: first GPU backend with a device

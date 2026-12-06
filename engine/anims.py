@@ -48,9 +48,15 @@ def _limb(M, side, prev):
     if math.hypot(d[0], d[2]) < 1e-3: o = prev[1] if prev else 0.0   # limb straight forward/back: out undefined, hold it
     else:
         beta = math.degrees(math.atan2(-d[0], -d[2])); o = beta if side == 'R' else -beta
-    cands = [(r, o), (180 - r, o + 180)]
-    if prev: cands = [(_unwrap(a, prev[0]), _unwrap(b, prev[1])) for a, b in cands]
-    return min(cands, key=lambda c: (c[0] - prev[0]) ** 2 + (c[1] - prev[1]) ** 2) if prev else cands[0]
+    cands = [(_unwrap(a, prev[0]), _unwrap(b, prev[1])) for a, b in ((r, o), (180 - r, o + 180))] if prev \
+        else [(r, o), (180 - r, o + 180)]
+    # raise is an asin output only in the first candidate; the other is its mirror and can land past +-90, which the rig
+    # cannot pose (the arm snapped through the body and vanished in a render). Keep the representable ones, out inside +-180.
+    good = [(a, _wrap(b)) for a, b in cands if -90.5 <= a <= 90.5]
+    cands = good or [(r, _wrap(o))]
+    if not prev: return cands[0]
+    a, b = min(cands, key=lambda c: (c[0] - prev[0]) ** 2 + _wrap(c[1] - prev[1]) ** 2)
+    return a, _unwrap(b, prev[1])      # out stays continuous: keying -179 after 179 would swing the arm through the front
 
 
 def _euler_xyz(M):                                       # R = Rz Ry Rx (Blender XYZ)
@@ -60,6 +66,10 @@ def _euler_xyz(M):                                       # R = Rz Ry Rx (Blender
 
 def _unwrap(v, prev):
     return v + 360 * round((prev - v) / 360)
+
+
+def _wrap(v):                 # an angle into [-180, 180)
+    return v - 360 * math.floor((v + 180) / 360)
 
 
 def meta(slug): return json.loads((ROOT / slug / 'meta.json').read_text())

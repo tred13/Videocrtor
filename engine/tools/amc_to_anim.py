@@ -185,6 +185,15 @@ def convert(asf, amc, slug, start=0.0, end=None, fps=30, src=120):
         out.append(({MAP.get(n): B.apply(c, pos[n]) for n in pos if n in MAP},
                     {MAP[n]: B.mul(c, rot[n]) for n in rot if n in MAP}))
     kfs = B.clip(out, fps)
+    # R6 is one rigid box per part with no neck and no spine: a CMU head turn slides the head block sideways off the
+    # shoulders and a big torso twist shears the hips away from the legs. The head therefore rides the torso, and the
+    # torso is clamped to the range a blocky body still reads as natural. Arms carry the gesture; the character's
+    # position and facing are untouched.
+    lim = (math.radians(28), math.radians(22), math.radians(40))   # torso pitch, roll, yaw
+    for kf in kfs:
+        if 'Head' in kf['p']: kf['p']['Head']['r'] = [0.0, 0.0, 0.0]
+        t = kf['p'].get('Torso')
+        if t and 'r' in t: t['r'] = [max(-l, min(l, v)) for v, l in zip(t['r'], lim)]
     first = kfs[0]['p'] if kfs else {}
     q0 = {p: anims._rotvec(first[p]['r']) for p in ('Right Arm', 'Left Arm') if p in first}   # the CMU standing pose holds the arms ~35 deg out; R6's rest is straight down
     for kf in kfs:
