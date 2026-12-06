@@ -847,6 +847,9 @@ def tier(sc, name, device=None):
         try: sc.cycles.denoising_use_gpu = True
         except AttributeError: pass   # Blender < 4.1 has no switch; the GPU denoiser also falls back to the CPU by itself
     sc.cycles.use_light_tree = True   # already Blender's default for a new scene: pinned so the many-light sets keep it
+    sc.cycles.caustics_reflective = sc.cycles.caustics_refractive = False   # Cycles ships them ON; nothing in these blocky sets (no glass, no water) shows them, and they are a classic firefly + sample cost. Off in every tier.
+    sc.cycles.denoising_input_passes = 'RGB_ALBEDO_NORMAL'   # pinned, not left to the build's default: OIDN at 32 spp smears faces without albedo+normal
+    sc.cycles.blur_glossy = 1.0   # Filter Glossy: softens the glossy noise path; pinned because the scenes never want a sharp glossy noise pattern
     if name == 'draft':
         sc.cycles.use_denoising = True; sc.cycles.max_bounces = 2; sc.cycles.diffuse_bounces = 2; sc.cycles.glossy_bounces = 1
         sc.cycles.samples, r.resolution_percentage = 32, 50
