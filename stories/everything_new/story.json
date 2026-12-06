@@ -19,7 +19,7 @@
       "shirt": "#C4281C",
       "pants": "#2C3440",
       "hair": "#3B2A1E",
-      "hair_style": "spiky",
+      "hair_style": "short",
       "face": "smile"
     },
     {
@@ -252,7 +252,7 @@
         {
           "t": 0.7,
           "who": "Mia",
-          "anim": "duck",
+          "anim": "jump",
           "face": "scared"
         },
         {
@@ -270,7 +270,7 @@
         {
           "t": 5.2,
           "who": "Leo",
-          "anim": "jump",
+          "anim": "shrug",
           "look": "Mia"
         }
       ],
@@ -293,7 +293,7 @@
         },
         {
           "t": 5.2,
-          "kind": "close",
+          "kind": "medium",
           "on": [
             "Leo"
           ]
