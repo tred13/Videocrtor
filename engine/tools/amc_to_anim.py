@@ -184,8 +184,15 @@ def convert(asf, amc, slug, start=0.0, end=None, fps=30, src=120):
     for pos, rot in picked:
         out.append(({MAP.get(n): B.apply(c, pos[n]) for n in pos if n in MAP},
                     {MAP[n]: B.mul(c, rot[n]) for n in rot if n in MAP}))
-    return B.clip(out, fps), {'slug': slug, 'source': Path(amc).name, 'fps': fps, 'frames': len(out),
-                              'start': start, 'end': round(i1 / src, 2)}
+    kfs = B.clip(out, fps)
+    first = kfs[0]['p'] if kfs else {}
+    q0 = {p: anims._rotvec(first[p]['r']) for p in ('Right Arm', 'Left Arm') if p in first}   # the CMU standing pose holds the arms ~35 deg out; R6's rest is straight down
+    for kf in kfs:
+        for p, M0 in q0.items():
+            if p in kf['p']:
+                kf['p'][p]['r'] = B._rotvec(B.mul(B.tr(M0), anims._rotvec(kf['p'][p]['r'])))
+    return kfs, {'slug': slug, 'source': Path(amc).name, 'fps': fps, 'frames': len(out),
+                 'start': start, 'end': round(i1 / src, 2)}
 
 
 def main():

@@ -38,7 +38,7 @@
         "time": "day"
       },
       "seconds": 9,
-      "dof": true,
+      "dof": false,
       "relight": [
         {
           "t": 6.2,
@@ -223,7 +223,7 @@
         "time": "day"
       },
       "seconds": 8,
-      "dof": true,
+      "dof": false,
       "cast": [
         {
           "name": "Leo",
