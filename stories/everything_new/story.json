@@ -1,0 +1,304 @@
+{
+  "title": "Everything New",
+  "format": "skit",
+  "captions": "word",
+  "header": "Everything new at once",
+  "mood": "cheery",
+  "fps": 30,
+  "cast": [
+    {
+      "name": "Mia",
+      "shirt": "#2E9C9A",
+      "pants": "#1B2A35",
+      "hair": "#8A4B2A",
+      "hair_style": "ponytail",
+      "face": "joy"
+    },
+    {
+      "name": "Sam",
+      "shirt": "#C4281C",
+      "pants": "#2C3440",
+      "hair": "#3B2A1E",
+      "hair_style": "spiky",
+      "face": "smile"
+    },
+    {
+      "name": "Leo",
+      "shirt": "#E8A33D",
+      "pants": "#1B2A35",
+      "hair": "#5A3A22",
+      "hair_style": "short",
+      "face": "smug"
+    }
+  ],
+  "scenes": [
+    {
+      "set": {
+        "preset": "living_room",
+        "time": "day"
+      },
+      "seconds": 9,
+      "dof": true,
+      "relight": [
+        {
+          "t": 6.2,
+          "mood": "night"
+        }
+      ],
+      "cast": [
+        {
+          "name": "Mia",
+          "at": [
+            -3,
+            2
+          ],
+          "yaw": 20
+        },
+        {
+          "name": "Sam",
+          "at": [
+            3,
+            2
+          ],
+          "yaw": -20
+        }
+      ],
+      "beats": [
+        {
+          "t": 0.4,
+          "who": "Mia",
+          "anim": "wave_hello"
+        },
+        {
+          "t": 1.0,
+          "who": "Mia",
+          "face": "joy",
+          "look": "Sam",
+          "talk": 2.0,
+          "say": "First test, my new voice."
+        },
+        {
+          "t": 3.4,
+          "who": "Sam",
+          "anim": "shrug"
+        },
+        {
+          "t": 3.8,
+          "who": "Sam",
+          "look": "Mia",
+          "talk": 1.6,
+          "say": "And the new moves?"
+        },
+        {
+          "t": 6.2,
+          "who": "Mia",
+          "look": "Sam",
+          "talk": 1.4,
+          "say": "Watch this."
+        }
+      ],
+      "shots": [
+        {
+          "t": 0,
+          "kind": "wide",
+          "on": [
+            "Mia",
+            "Sam"
+          ],
+          "keep_two": true
+        },
+        {
+          "t": 1.0,
+          "kind": "medium",
+          "on": [
+            "Mia"
+          ]
+        },
+        {
+          "t": 3.8,
+          "kind": "medium",
+          "on": [
+            "Sam"
+          ]
+        },
+        {
+          "t": 6.2,
+          "kind": "close",
+          "on": [
+            "Mia"
+          ]
+        }
+      ]
+    },
+    {
+      "set": {
+        "preset": "street",
+        "time": "day"
+      },
+      "seconds": 8,
+      "cast": [
+        {
+          "name": "Sam",
+          "at": [
+            -3,
+            2
+          ],
+          "yaw": 30
+        },
+        {
+          "name": "Leo",
+          "at": [
+            3,
+            2
+          ],
+          "yaw": -30
+        }
+      ],
+      "beats": [
+        {
+          "t": 0.4,
+          "who": "Sam",
+          "anim": "handshake"
+        },
+        {
+          "t": 0.4,
+          "who": "Leo",
+          "anim": "handshake"
+        },
+        {
+          "t": 2.4,
+          "who": "Leo",
+          "anim": "point",
+          "look": "Sam"
+        },
+        {
+          "t": 3.0,
+          "who": "Leo",
+          "talk": 1.8,
+          "say": "This one is new too."
+        },
+        {
+          "t": 5.4,
+          "who": "Sam",
+          "anim": "think",
+          "face": "confused"
+        },
+        {
+          "t": 5.8,
+          "who": "Sam",
+          "look": "Leo",
+          "talk": 1.4,
+          "say": "Show me."
+        }
+      ],
+      "shots": [
+        {
+          "t": 0,
+          "kind": "wide",
+          "on": [
+            "Sam",
+            "Leo"
+          ],
+          "keep_two": true
+        },
+        {
+          "t": 3.0,
+          "kind": "medium",
+          "on": [
+            "Leo"
+          ]
+        },
+        {
+          "t": 5.8,
+          "kind": "medium",
+          "on": [
+            "Sam"
+          ]
+        }
+      ]
+    },
+    {
+      "set": {
+        "preset": "park",
+        "time": "day"
+      },
+      "seconds": 8,
+      "dof": true,
+      "cast": [
+        {
+          "name": "Leo",
+          "at": [
+            -3,
+            2
+          ],
+          "yaw": 20
+        },
+        {
+          "name": "Mia",
+          "at": [
+            3,
+            2
+          ],
+          "yaw": -20
+        }
+      ],
+      "beats": [
+        {
+          "t": 0.4,
+          "who": "Leo",
+          "anim": "punch",
+          "look": "Mia"
+        },
+        {
+          "t": 0.7,
+          "who": "Mia",
+          "anim": "duck",
+          "face": "scared"
+        },
+        {
+          "t": 2.6,
+          "who": "Mia",
+          "anim": "kick",
+          "face": "angry"
+        },
+        {
+          "t": 3.4,
+          "who": "Mia",
+          "talk": 1.2,
+          "say": "Too slow."
+        },
+        {
+          "t": 5.2,
+          "who": "Leo",
+          "anim": "jump",
+          "look": "Mia"
+        }
+      ],
+      "shots": [
+        {
+          "t": 0,
+          "kind": "wide",
+          "on": [
+            "Leo",
+            "Mia"
+          ],
+          "keep_two": true
+        },
+        {
+          "t": 2.6,
+          "kind": "medium",
+          "on": [
+            "Mia"
+          ]
+        },
+        {
+          "t": 5.2,
+          "kind": "close",
+          "on": [
+            "Leo"
+          ]
+        }
+      ]
+    }
+  ]
+}
