@@ -688,7 +688,7 @@ def _daylight(sc, enabled):
     sc.view_settings.look = 'AgX - Punchy' if enabled else sc['daylight_look']
 
 
-LOCAL = {'mid': 32, 'preview': 8}   # local GPU tiers -> spp: the cloud hq look at 50 % (540x960), Lanczos to 1080x1920 at assembly
+LOCAL = {'mid': 48, 'preview': 20}   # local GPU tiers -> spp at 75 % (810x1440), Lanczos to 1080x1920 at assembly
 
 
 def alpha_mode(sc, keep, shadow=True):
@@ -801,9 +801,9 @@ def upscale(out, up, size=(1080, 1920)):
         shutil.rmtree(up, ignore_errors=True)   # a shorter re-render must not leave stale higher-numbered frames behind
         Path(up).mkdir(parents=True, exist_ok=True)   # ... and the upscaler needs the folder to exist
         r = subprocess.run([RESR, '-i', str(out), '-o', str(up), '-n', 'realesr-animevideov3', '-s', '2', '-f', 'png'], capture_output=True, text=True)
-        if r.returncode == 0: return Path(up), ['-vf', f'scale={size[0]}:{size[1]}:flags=lanczos']   # x2 is already 1080x1920; the scale is a guard
+        if r.returncode == 0: return Path(up), ['-vf', f'scale={size[0]}:{size[1]}:flags=lanczos,unsharp=5:5:0.6:3:3:0']   # x2 is already 1080x1920; the scale is a guard
         print('WARNING Real-ESRGAN failed, Lanczos instead:', r.stderr[-300:], flush=True)
-    return Path(out), ['-vf', f'scale={size[0]}:{size[1]}:flags=lanczos']
+    return Path(out), ['-vf', f'scale={size[0]}:{size[1]}:flags=lanczos,unsharp=5:5:0.6:3:3:0']   # the unsharp pass puts back the softness Lanczos leaves
 
 
 def _engine(sc, name):
@@ -814,12 +814,15 @@ def _engine(sc, name):
     if want is None: raise SystemExit(f'this Blender has no EEVEE (engines {ids})')
     r = sc.render; r.engine = want
     e = sc.eevee
-    e.taa_render_samples = {'draft': 16, 'look': 16, 'preview': 24, 'mid': 32, 'final': 48, 'hq': 64}.get(name, 32)
+    e.taa_render_samples = {'draft': 16, 'look': 24, 'preview': 24, 'mid': 32, 'final': 64, 'hq': 64}.get(name, 32)
     for attr, val in (('use_gtao', True), ('gtao_distance', 0.35), ('use_raytracing', True), ('use_shadows', True),
-                      ('use_soft_shadows', True), ('shadow_pool_size', '1024'), ('use_volumetric_lights', True)):
+                      ('use_soft_shadows', True), ('shadow_pool_size', '1024'), ('use_volumetric_lights', True),
+                      ('shadow_ray_count', 2), ('shadow_step_count', 8)):
         if hasattr(e, attr):
             try: setattr(e, attr, val)
             except (TypeError, AttributeError): pass
+    rt = getattr(e, 'ray_tracing_options', None)   # full-res reflections: the half-res default is where soft smears came from
+    if rt is not None and hasattr(rt, 'resolution_scale'): rt.resolution_scale = '1'
     r.use_persistent_data = True   # compiled shaders survive the frame loop: the first frame of a scene pays the compile
     print(f'RENDER ENGINE {want} | taa {e.taa_render_samples} spp', flush=True)
 
@@ -827,7 +830,7 @@ def _engine(sc, name):
 def tier(sc, name, device=None):
     if name in LOCAL:   # mid / preview: the hq tier + farm_hq's per-shot fixes, then local resolution and samples
         tier(sc, 'hq', device=device); hq_shots(sc)
-        sc.render.resolution_percentage, sc.eevee.taa_render_samples = 50, LOCAL[name]
+        sc.render.resolution_percentage, sc.eevee.taa_render_samples = 75, LOCAL[name]
         sc.render.use_motion_blur = False   # at 8-32 spp a blur pass smears frames across cuts (R211) and costs a full extra pass
         return
     r = sc.render
@@ -856,11 +859,11 @@ def tier(sc, name, device=None):
         if o.name.startswith('VFX weather'): o.hide_render = not atmosphere
     if not atmosphere and name != 'hq' and sc.compositing_node_group and sc.compositing_node_group.get('look_atmosphere'):
         sc.compositing_node_group = None
-    r.resolution_x, r.resolution_y = (v // 2 for v in frame_size(sc))   # B1: half of the story frame (default 540x960)
+    r.resolution_x, r.resolution_y = frame_size(sc)   # native story frame (1080x1920): the percentage below is the only shrink
     r.image_settings.file_format = 'PNG'
     _engine(sc, name)
-    r.resolution_percentage = 50 if name in ('draft', 'look') else 100
+    r.resolution_percentage = {'draft': 50, 'look': 75}.get(name, 100)   # 50 % = 540x960, 75 % = 810x1440
     if name == 'hq':   # TRUE high quality: native 1080x1920 at 64 spp, motion blur, bloom on highlights
         (r.resolution_x, r.resolution_y), r.resolution_percentage = frame_size(sc), 100
         r.use_motion_blur = True; r.motion_blur_shutter = 0.35   # short shutter: snappy Roblox moves stay crisp, fast ones streak a little
-    if atmosphere or name == 'hq': _bloom(sc, atmosphere=atmosphere)
+        _bloom(sc, atmosphere=atmosphere)   # hq only: a glow pass at 20-48 spp only reads as haze over the whole frame
