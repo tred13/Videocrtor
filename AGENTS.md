@@ -42,7 +42,7 @@ Then, and only then, tell the human to run the Colab notebook. **You cannot rend
 - **Never render.** The human runs the Colab notebook and reports the results and errors back. Do not run `story.py` with `draft`, `look`, `mid`, `preview` or `hq`, not even one frame, and not even to "check that it works".
 - The only engine run you do is `--tier none` (gate and scene checks): it builds each scene, checks collisions and framing, and produces no image.
 - Ask first, every single time, before any render. Rendering is the human's call, not yours.
-- The renderer is **EEVEE on the Colab GPU over EGL**. Never bring back the old path-tracing engine, a Workbench-only, Xvfb or software-GL path, and do not lower the samples or the resolution to make a render "fit" a machine. If a machine has no GPU, stop and say so: EEVEE on software EGL is slower than anything else.
+- The renderer is **Cycles only**. Do not add an EEVEE, Workbench, Xvfb or EGL path back into the engine, and do not lower the samples or the resolution to make a render "fit" a machine.
 
 ## Style rules that decide whether the video looks professional
 

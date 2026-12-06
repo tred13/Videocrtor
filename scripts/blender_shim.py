@@ -23,44 +23,9 @@ Exit codes:
     1  a failure (bpy missing for --version, or the script raised)
     2  bad command line (no -P script given)
 """
-import glob
 import os
 import runpy
 import sys
-
-def _gpu_env():
-    """Pick the NVIDIA EGL vendor before bpy loads, or EEVEE gets Mesa's software EGL and dies with
-    EGL_BAD_MATCH (Colab installs libegl1 for bpy, which adds a 50_mesa.json next to 10_nvidia.json).
-    When the image ships no NVIDIA vendor entry at all, write one: that is what made EEVEE run on a T4.
-    OpenGL, not Vulkan: the T4 image cannot create a Vulkan 1.1 instance and EEVEE then never reaches EGL."""
-    d = '/usr/share/glvnd/egl_vendor.d'
-    nv = sorted(glob.glob(d + '/*[Nn][Vv][Ii][Dd][Ii][Aa]*.json'))
-    if not nv:
-        try:
-            lib = next((l for l in _egl_libs() if os.path.exists(l)), None)
-            if lib:
-                os.makedirs(d, exist_ok=True)
-                with open(f'{d}/10_nvidia.json', 'w') as fh:
-                    fh.write('{"file_format_version": "1.0.0", "ICD": {"library_path": "%s"}}\n' % lib)
-                nv = [f'{d}/10_nvidia.json']
-        except OSError:
-            pass   # no root (a local machine): leave the system alone, the user's driver already has an entry
-    if nv and not os.environ.get('__EGL_VENDOR_LIBRARY_FILENAMES'):
-        os.environ['__EGL_VENDOR_LIBRARY_FILENAMES'] = ':'.join(nv)
-    os.environ.setdefault('BLENDER_GPU_BACKEND', 'opengl')
-
-
-def _egl_libs():
-    import subprocess
-    try:
-        out = subprocess.run(['ldconfig', '-p'], capture_output=True, text=True).stdout
-        libs = [l.split()[-1] for l in out.splitlines() if 'libEGL_nvidia.so.0' in l]
-        if libs: return libs
-    except (OSError, IndexError):
-        pass
-    return ['/usr/lib/x86_64-linux-gnu/libEGL_nvidia.so.0']
-
-_gpu_env()
 
 VERSION = "1.0.0"
 

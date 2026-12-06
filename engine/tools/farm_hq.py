@@ -13,7 +13,7 @@ look.hq_shots(sc)   # R211 camera motion blur off + R224 light shafts hidden in 
 if len(a) > 6:   # fast HQ (farm_run.py HQ_PCT/HQ_SPP); 'WxH' = absolute size (farm_run.py --res)
     if 'x' in a[5]: sc.render.resolution_x, sc.render.resolution_y = (int(v) for v in a[5].split('x')); sc.render.resolution_percentage = 100
     else: sc.render.resolution_percentage = int(a[5])
-    sc.eevee.taa_render_samples = int(a[6])
+    sc.cycles.samples = int(a[6])
 if len(a) > 7 and a[7] != '-':   # farm_run.py --cutout A,B (no floor shadow) / --alpha (whole cast + shadow catcher)
     print('alpha mode, hidden from camera:', look.alpha_mode(sc, set(a[7].split(',')), shadow=len(a) > 8 and a[8] == 'shadow'), flush=True)
 os.makedirs(out, exist_ok=True)

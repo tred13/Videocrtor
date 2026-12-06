@@ -1,8 +1,7 @@
 """look.py - lighting/colour presets + render tiers.
 Preset 'soft_window' = Codex cook20 lights (positions scaled by sets.K, energy x K^2 to keep the same light on the subject),
-AgX Medium High Contrast, exposure -0.25. Every tier renders with EEVEE over EGL (the headless GPU path on Colab):
-draft / look at 50 %, final at 100 %, hq native 1080x1920 at 64 spp with motion blur and bloom,
-mid / preview the hq look on the local GPU at 50 % with 32 / 8 spp, resumable, upscaled to 1080x1920.
+AgX Medium High Contrast, exposure -0.25. Tiers: draft (Workbench), look (Cycles 8 spp 50%), final (Cycles 32 spp 100%),
+hq (cloud farm look), mid / preview (the hq look on the local GPU at 50 %, 32 / 8 spp + OIDN, resumable, upscaled to 1080x1920).
 Look/final/HQ concentrate light on the cast; draft retains the base lighting and grade."""
 import os, math, time
 try:
@@ -83,7 +82,7 @@ SKIES = {   # R152 graded sky: (stop, linear rgb) from the horizon (0) to the ze
 
 
 def _sky(sc, kind, strength=None):
-    """World shader = horizon-to-zenith gradient on the view direction (identical in draft and look/final, so both agree) + stars at night."""
+    """World shader = horizon-to-zenith gradient on the view direction (identical in EEVEE/Cycles, so draft and look/final agree) + stars at night."""
     stops, st = SKIES[kind]
     if sc.world is None: sc.world = bpy.data.worlds.new('World')
     w = sc.world; w.use_nodes = True; nt = w.node_tree; nt.nodes.clear()
@@ -123,7 +122,7 @@ def apply_auto(sc, info):
     side = max(ws, key=ws.get) if ws else 'right'
     sdir = {'right': Vector((1, -0.35, 0)), 'left': Vector((-1, -0.35, 0)), 'back': Vector((0.35, 1, 0)), 'front': Vector((0.35, -1, 0))}[side]
     if t == 'night':   # readable night (reference blizzard look): blue moon key, blue sky glow, warm practical lamps
-        _light('Moon', 'SUN', Vector((6, 4, 12)), (0, 0, 0), 0.35, (.5, .64, 1.0), 2)   # sun 1.3 = daylight in the render
+        _light('Moon', 'SUN', Vector((6, 4, 12)), (0, 0, 0), 0.35, (.5, .64, 1.0), 2)   # sun 1.3 = daylight in Cycles
         if out:
             for i, lp in enumerate(info.get('lamps', [])):   # downward pools of warm light, darkness between them
                 o = _light(f'Street lamp {i}', 'SPOT', lp, (lp[0], lp[1], 0), 2600, (1, .7, .4))
@@ -182,7 +181,7 @@ def apply(sc, preset='soft_window', info=None):
 
 
 def neutral_bounce(sat=0.25):
-    """Green ground/grass/leaves look green to the CAMERA but bounce near-grey light (Light Path node): faces in parks read
+    """Green ground/grass/leaves look green to the CAMERA but bounce near-grey light (Cycles Light Path): faces in parks read
     green otherwise (critic R151 + REPEAT R200 frames 13/15/16). Only plain-colour green Principled materials; idempotent."""
     import bpy
     for m in bpy.data.materials:
@@ -400,43 +399,21 @@ ATMOSPHERE = {  # haze colour/opacity, shadow lift, midtone gamma, highlight gai
 
 def _bloom(sc, strength=0.35, threshold=1.0, atmosphere=False):
     """Subtle glow on bright highlights and lamps (compositor Glare, fog glow); everything below `threshold` untouched.
-    5.x: the compositor is a node GROUP on scene.compositing_node_group. 4.2: it is scene.node_tree with a Composite
-    node for the output. Same nodes either way, so the look is identical on both versions."""
-    five = bpy.app.version >= (5, 0, 0)
+    Blender 5: the compositor is a node GROUP on scene.compositing_node_group (scene.node_tree is gone)."""
     if sc.get('big_beam'): strength = max(strength, 1.6)   # a big energy beam must bloom (white-hot core, coloured halo)
-    if five:
-        ng = sc.compositing_node_group
-        if ng is None or not ng.get('look_atmosphere'):
-            ng = bpy.data.node_groups.new('Look atmosphere', 'CompositorNodeTree')
-            ng['look_atmosphere'] = True
-    else:
-        sc.use_nodes = True; sc.render.use_compositing = True
-        ng = sc.node_tree
+    ng = sc.compositing_node_group
+    if ng is None or not ng.get('look_atmosphere'):
+        ng = bpy.data.node_groups.new('Look atmosphere', 'CompositorNodeTree')
+        ng['look_atmosphere'] = True
     for nd in list(ng.nodes): ng.nodes.remove(nd)
-    def mk(*names):   # 4.2's compositor owns its own node classes; 5.x folded them into the Shader* ones
-        for name in (names if five else tuple(reversed(names))):
-            try:
-                nd = ng.nodes.new(name)
-                if nd is not None: return nd
-            except RuntimeError: pass
-        raise RuntimeError('compositor has no node ' + ' / '.join(names))
-    if five and not any(i.in_out == 'OUTPUT' for i in ng.interface.items_tree):
+    if not any(i.in_out == 'OUTPUT' for i in ng.interface.items_tree):
         ng.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor')
     if sc.get('lowkey_active'):
         for layer in sc.view_layers:
             layer.use_pass_object_index = True; layer.use_pass_diffuse_color = True; layer.update_render_passes()
-    if atmosphere:
-        for layer in sc.view_layers: layer.use_pass_mist = True; layer.update_render_passes()
-    rl = ng.nodes.new('CompositorNodeRLayers'); gl = ng.nodes.new('CompositorNodeGlare')
-    out = ng.nodes.new('NodeGroupOutput' if five else 'CompositorNodeComposite')
+    rl = ng.nodes.new('CompositorNodeRLayers'); gl = ng.nodes.new('CompositorNodeGlare'); out = ng.nodes.new('NodeGroupOutput')
     for k, v in (('Type', 'Fog Glow'), ('Quality', 'High'), ('Threshold', threshold), ('Strength', strength), ('Size', .9 if sc.get('big_beam') else 0.6)):
-        try:
-            gl.inputs[k].default_value = v
-        except (KeyError, TypeError):   # 4.2: Glare keeps these as node properties, and Size is an int (2..9)
-            old = {'Type': ('glare_type', 'FOG_GLOW' if v == 'Fog Glow' else 'BLOOM'),
-                   'Quality': ('quality', 'HIGH'), 'Threshold': ('threshold', v),
-                   'Size': ('size', 9 if sc.get('big_beam') else 7)}.get(k)
-            if old: setattr(gl, old[0], old[1])
+        gl.inputs[k].default_value = v
     rl.scene = sc
     image = rl.outputs['Image']
     if atmosphere:
@@ -444,23 +421,18 @@ def _bloom(sc, strength=0.35, threshold=1.0, atmosphere=False):
         if sc.get('lowkey_active') or sc.get('daylight_active'):
             amount *= .65
             color = tuple(c * .45 for c in color)
-        for layer in sc.view_layers: layer.use_pass_object_index = True; layer.use_pass_diffuse_color = True; layer.update_render_passes()
+        for layer in sc.view_layers: layer.use_pass_mist = True
         if sc.world is None: _world(sc, (0, 0, 0), 0)
         sc.world.mist_settings.start = 8 if sc.get('look_outdoor') else 2
         sc.world.mist_settings.depth = 45 if sc.get('look_outdoor') else 14
         sc.world.mist_settings.falloff = 'LINEAR'
-        fac = mk('ShaderNodeMath', 'CompositorNodeMath'); fac.operation = 'MULTIPLY'; fac.inputs[1].default_value = amount
+        fac = ng.nodes.new('ShaderNodeMath'); fac.operation = 'MULTIPLY'; fac.inputs[1].default_value = amount
         ng.links.new(rl.outputs['Mist'], fac.inputs[0])
-        haze = mk('ShaderNodeMixRGB', 'CompositorNodeMixRGB'); haze.blend_type = 'MIX'; haze.inputs[2].default_value = (*color, 1)
+        haze = ng.nodes.new('ShaderNodeMixRGB'); haze.blend_type = 'MIX'; haze.inputs[2].default_value = (*color, 1)
         ng.links.new(fac.outputs[0], haze.inputs[0]); ng.links.new(image, haze.inputs[1])
         grade = ng.nodes.new('CompositorNodeColorBalance')
-        if any(s.name in ('Lift', 'Gamma', 'Gain') for s in grade.inputs):
-            for name, value in (('Lift', lift), ('Gamma', gamma), ('Gain', gain)):
-                next(s for s in grade.inputs if s.name == name and s.type == 'RGBA').default_value = (*value, 1)
-        else:   # 4.2 keeps lift/gamma/gain as colour properties, not sockets
-            for name, value in (('lift', lift), ('gamma', gamma), ('gain', gain)):
-                try: setattr(grade, name, tuple(value))
-                except (TypeError, AttributeError): pass
+        for name, value in (('Lift', lift), ('Gamma', gamma), ('Gain', gain)):
+            next(s for s in grade.inputs if s.name == name and s.type == 'RGBA').default_value = (*value, 1)
         ng.links.new(haze.outputs[0], grade.inputs['Image']); image = grade.outputs['Image']
     if sc.get('lowkey_active'):
         sat = ng.nodes.new('CompositorNodeHueSat')
@@ -470,18 +442,18 @@ def _bloom(sc, strength=0.35, threshold=1.0, atmosphere=False):
         # Saturation must not turn lit trees and coloured walls into black silhouettes.
         before, after = ng.nodes.new('CompositorNodeRGBToBW'), ng.nodes.new('CompositorNodeRGBToBW')
         ng.links.new(image, before.inputs[0]); ng.links.new(sat.outputs['Image'], after.inputs[0])
-        ratio = mk('ShaderNodeMath', 'CompositorNodeMath'); ratio.operation = 'DIVIDE'
+        ratio = ng.nodes.new('ShaderNodeMath'); ratio.operation = 'DIVIDE'
         ng.links.new(before.outputs[0], ratio.inputs[0]); ng.links.new(after.outputs[0], ratio.inputs[1])
-        bright = mk('ShaderNodeMixRGB', 'CompositorNodeMixRGB'); bright.blend_type = 'MULTIPLY'; bright.inputs[0].default_value = 1
+        bright = ng.nodes.new('ShaderNodeMixRGB'); bright.blend_type = 'MULTIPLY'; bright.inputs[0].default_value = 1
         ng.links.new(sat.outputs['Image'], bright.inputs[1]); ng.links.new(ratio.outputs[0], bright.inputs[2])
         image = bright.outputs[0]
         # Grade the set, preserving the cast's material colours under neutral light.
         mask = ng.nodes.new('CompositorNodeIDMask'); mask.inputs['Index'].default_value = 1; mask.inputs['Anti-Alias'].default_value = True
         ng.links.new(rl.outputs['Object Index'], mask.inputs[0])
-        mix = mk('ShaderNodeMixRGB', 'CompositorNodeMixRGB')
+        mix = ng.nodes.new('ShaderNodeMixRGB')
         ng.links.new(mask.outputs[0], mix.inputs[0]); ng.links.new(image, mix.inputs[1])
         # Indirect coloured bounce must not recolour the cast either.
-        hue = mk('ShaderNodeMixRGB', 'CompositorNodeMixRGB'); hue.blend_type = 'HUE'; hue.inputs[0].default_value = 1
+        hue = ng.nodes.new('ShaderNodeMixRGB'); hue.blend_type = 'HUE'; hue.inputs[0].default_value = 1
         ng.links.new(rl.outputs['Image'], hue.inputs[1]); ng.links.new(rl.outputs['Diffuse Color'], hue.inputs[2])
         ng.links.new(hue.outputs[0], mix.inputs[2]); image = mix.outputs[0]
     if (sc.get('look_day_interior') and sc.get('daylight_active')) or (sc.get('look_day_exterior') and sc.get('lowkey_active')):
@@ -504,19 +476,19 @@ def _bloom(sc, strength=0.35, threshold=1.0, atmosphere=False):
             except Exception: sized = False
         if sized:
             ng.links.new(em.outputs[0], bl.inputs[0])
-            inv = mk('ShaderNodeMath', 'CompositorNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0
+            inv = ng.nodes.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0
             ng.links.new(bl.outputs[0], inv.inputs[1])
-            fall = mk('ShaderNodeMath', 'CompositorNodeMath'); fall.operation = 'MULTIPLY'; fall.inputs[1].default_value = 0.34
+            fall = ng.nodes.new('ShaderNodeMath'); fall.operation = 'MULTIPLY'; fall.inputs[1].default_value = 0.34
             ng.links.new(inv.outputs[0], fall.inputs[0])
-            vg = mk('ShaderNodeMixRGB', 'CompositorNodeMixRGB'); vg.blend_type = 'MULTIPLY'
-            ng.links.new(fall.outputs[0], vg.inputs['Fac'])
-            ng.links.new(glow, vg.inputs[1])
-            vg.inputs[2].default_value = (.07, .07, .09, 1)   # dark navy, not pure black (black corners read as a broken frame)
-            glow = vg.outputs[0]
+            vg = ng.nodes.new('ShaderNodeMix'); vg.data_type = 'RGBA'; vg.blend_type = 'MULTIPLY'
+            ng.links.new(fall.outputs[0], vg.inputs['Factor'])
+            ng.links.new(glow, vg.inputs[6])
+            vg.inputs[7].default_value = (.07, .07, .09, 1)   # dark navy, not pure black (black corners read as a broken frame)
+            glow = vg.outputs[2]
         else:
             ng.nodes.remove(em); ng.nodes.remove(bl); print('WARNING vignette: mask sockets not found, left off')
-    ng.links.new(glow, out.inputs[0] if five else out.inputs['Image'])
-    if five: sc.compositing_node_group = ng
+    ng.links.new(glow, out.inputs[0])
+    sc.compositing_node_group = ng
 
 
 def _lowkey(sc, enabled):
@@ -713,7 +685,8 @@ def _daylight(sc, enabled):
     sc.view_settings.look = 'AgX - Punchy' if enabled else sc['daylight_look']
 
 
-LOCAL = {'mid': 48, 'preview': 20}   # local GPU tiers -> spp at 75 % (810x1440), Lanczos to 1080x1920 at assembly
+LOCAL = {'mid': 32, 'preview': 8}   # local GPU tiers -> spp: the cloud hq look at 50 % (540x960), Lanczos to 1080x1920 at assembly
+LOCAL_THRESHOLD = {'mid': 0.02, 'preview': 0.05}   # adaptive stop for those caps: clean pixels finish early, the spp stays the ceiling
 
 
 def alpha_mode(sc, keep, shadow=True):
@@ -761,6 +734,8 @@ def turntable(sc, frame, keep=None):
 
 def hq_shots(sc):
     """What farm_hq.py does per shot on top of the hq tier (shared by the local mid/preview tiers)."""
+    for o in bpy.data.objects:   # R211: camera motion blur ghosted whole frames at cuts (critic R206 frame 9: a marker cut samples the
+        if o.type == 'CAMERA': o.cycles.use_motion_blur = False   # next camera outside its shot); moves are slow push-ins, characters still blur
     return 0 if os.environ.get('LOOK_SHAFT_KEEP') == '1' else shafts_off_in_front(sc)   # env = evidence only: the pre-R224 milky veil
 
 
@@ -826,38 +801,16 @@ def upscale(out, up, size=(1080, 1920)):
         shutil.rmtree(up, ignore_errors=True)   # a shorter re-render must not leave stale higher-numbered frames behind
         Path(up).mkdir(parents=True, exist_ok=True)   # ... and the upscaler needs the folder to exist
         r = subprocess.run([RESR, '-i', str(out), '-o', str(up), '-n', 'realesr-animevideov3', '-s', '2', '-f', 'png'], capture_output=True, text=True)
-        if r.returncode == 0: return Path(up), ['-vf', f'scale={size[0]}:{size[1]}:flags=lanczos,unsharp=5:5:0.6:3:3:0']   # x2 is already 1080x1920; the scale is a guard
+        if r.returncode == 0: return Path(up), ['-vf', f'scale={size[0]}:{size[1]}:flags=lanczos']   # x2 is already 1080x1920; the scale is a guard
         print('WARNING Real-ESRGAN failed, Lanczos instead:', r.stderr[-300:], flush=True)
-    return Path(out), ['-vf', f'scale={size[0]}:{size[1]}:flags=lanczos,unsharp=5:5:0.6:3:3:0']   # the unsharp pass puts back the softness Lanczos leaves
-
-
-def _engine(sc, name):
-    """EEVEE is the renderer: a raster pass over EGL, the only path that runs on a headless GPU box (Colab T4).
-    There are no bounce controls and no OIDN here, so edge softness comes from the light sizes already in the set."""
-    ids = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items]
-    want = 'BLENDER_EEVEE' if bpy.app.version[0] >= 5 else 'BLENDER_EEVEE_NEXT'   # 4.2 = NEXT, 5.x = EEVEE
-    if want not in ids: want = next((i for i in ('BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE') if i in ids), None)
-    if want is None: raise SystemExit(f'this Blender has no EEVEE (engines {ids})')
-    r = sc.render; r.engine = want
-    e = sc.eevee
-    e.taa_render_samples = {'draft': 16, 'look': 24, 'preview': 24, 'mid': 32, 'final': 64, 'hq': 64}.get(name, 32)
-    for attr, val in (('use_gtao', True), ('gtao_distance', 0.35), ('use_raytracing', True), ('use_shadows', True),
-                      ('use_soft_shadows', True), ('shadow_pool_size', '1024'), ('use_volumetric_lights', True),
-                      ('shadow_ray_count', 2), ('shadow_step_count', 8)):
-        if hasattr(e, attr):
-            try: setattr(e, attr, val)
-            except (TypeError, AttributeError): pass
-    rt = getattr(e, 'ray_tracing_options', None)   # full-res reflections: the half-res default is where soft smears came from
-    if rt is not None and hasattr(rt, 'resolution_scale'): rt.resolution_scale = '1'
-    r.use_persistent_data = True   # compiled shaders survive the frame loop: the first frame of a scene pays the compile
-    print(f'RENDER ENGINE {want} | taa {e.taa_render_samples} spp', flush=True)
+    return Path(out), ['-vf', f'scale={size[0]}:{size[1]}:flags=lanczos']
 
 
 def tier(sc, name, device=None):
     if name in LOCAL:   # mid / preview: the hq tier + farm_hq's per-shot fixes, then local resolution and samples
         tier(sc, 'hq', device=device); hq_shots(sc)
-        sc.render.resolution_percentage, sc.eevee.taa_render_samples = 75, LOCAL[name]
-        sc.render.use_motion_blur = False   # at 8-32 spp a blur pass smears frames across cuts (R211) and costs a full extra pass
+        sc.render.resolution_percentage, sc.cycles.samples = 50, LOCAL[name]
+        sc.cycles.adaptive_threshold = LOCAL_THRESHOLD[name]
         return
     r = sc.render
     atmosphere = name != 'draft' and os.environ.get('LOOK_ATMOSPHERE', '1') != '0'
@@ -883,14 +836,45 @@ def tier(sc, name, device=None):
     for o in sc.objects:
         if o.get('day_rim'): o.hide_render = not (atmosphere and sc.get('daylight_active') and os.environ.get('LOOK_RIM', '1') != '0')
         if o.name.startswith('VFX weather'): o.hide_render = not atmosphere
-    _clear = getattr(sc, 'compositing_node_group', None)   # 4.2 has no scene-level compositor group
-    if not atmosphere and name != 'hq' and _clear and _clear.get('look_atmosphere'):
+    if not atmosphere and name != 'hq' and sc.compositing_node_group and sc.compositing_node_group.get('look_atmosphere'):
         sc.compositing_node_group = None
-    r.resolution_x, r.resolution_y = frame_size(sc)   # native story frame (1080x1920): the percentage below is the only shrink
+    r.resolution_x, r.resolution_y = (v // 2 for v in frame_size(sc))   # B1: half of the story frame (default 540x960)
     r.image_settings.file_format = 'PNG'
-    _engine(sc, name)
-    r.resolution_percentage = {'draft': 50, 'look': 75}.get(name, 100)   # 50 % = 540x960, 75 % = 810x1440
-    if name == 'hq':   # TRUE high quality: native 1080x1920 at 64 spp, motion blur, bloom on highlights
-        (r.resolution_x, r.resolution_y), r.resolution_percentage = frame_size(sc), 100
-        r.use_motion_blur = True; r.motion_blur_shutter = 0.35   # short shutter: snappy Roblox moves stay crisp, fast ones streak a little
-        _bloom(sc, atmosphere=atmosphere)   # hq only: a glow pass at 20-48 spp only reads as haze over the whole frame
+    r.engine = 'CYCLES'   # the only engine this pipeline renders with: Workbench and EEVEE both need a GL context,
+    sc.cycles.denoiser = 'OPENIMAGEDENOISE'   # Blender's default denoiser is OptiX on an NVIDIA card, and Colab's bpy
+    # ships no OptiX denoise library: every tier must use OIDN, which is GPU-agnostic. LOOK_DENOISE_GPU=0 forces the CPU.
+    if os.environ.get('LOOK_DENOISE_GPU', '1') != '0':   # same OIDN on the card: same image, minus the CPU pass per frame
+        try: sc.cycles.denoising_use_gpu = True
+        except AttributeError: pass   # Blender < 4.1 has no switch; the GPU denoiser also falls back to the CPU by itself
+    sc.cycles.use_light_tree = True   # already Blender's default for a new scene: pinned so the many-light sets keep it
+    sc.cycles.caustics_reflective = sc.cycles.caustics_refractive = False   # Cycles ships them ON; nothing in these blocky sets (no glass, no water) shows them, and they are a classic firefly + sample cost. Off in every tier.
+    sc.cycles.denoising_input_passes = 'RGB_ALBEDO_NORMAL'   # pinned, not left to the build's default: OIDN at 32 spp smears faces without albedo+normal
+    sc.cycles.blur_glossy = 1.0   # Filter Glossy: softens the glossy noise path; pinned because the scenes never want a sharp glossy noise pattern
+    if name == 'draft':
+        sc.cycles.use_denoising = True; sc.cycles.max_bounces = 2; sc.cycles.diffuse_bounces = 2; sc.cycles.glossy_bounces = 1
+        sc.cycles.samples, r.resolution_percentage = 32, 50
+        sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.06   # flat walls finish early, faces/edges still reach 32
+        r.use_persistent_data = True
+    else:
+        sc.cycles.use_denoising = True; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 3; sc.cycles.glossy_bounces = 3
+        r.use_persistent_data = True
+        sc.cycles.samples, r.resolution_percentage = (8, 50) if name == 'look' else (32, 100)
+        if name == 'hq':   # TRUE high quality (cloud A100s): native 1080x1920, 128 spp + denoise, motion blur, bloom on highlights
+            (r.resolution_x, r.resolution_y), r.resolution_percentage = frame_size(sc), 100
+            sc.cycles.samples = 128; sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.01
+            sc.cycles.max_bounces = 8; sc.cycles.diffuse_bounces = 4; sc.cycles.glossy_bounces = 4
+            r.use_motion_blur = True; r.motion_blur_shutter = 0.35   # short shutter: snappy Roblox moves stay crisp, fast ones streak a little
+        if atmosphere or name == 'hq': _bloom(sc, atmosphere=atmosphere)
+    want = device or os.environ.get('RENDER_DEV')
+    pr = bpy.context.preferences.addons['cycles'].preferences
+    for dev in [want] if want else ['OPTIX', 'CUDA', 'HIP', 'METAL', 'ONEAPI']:   # auto: first GPU backend with a device
+        try: pr.compute_device_type = dev
+        except TypeError: continue   # backend not in this Blender build
+        pr.get_devices()
+        for d in pr.devices: d.use = d.type == dev
+        if any(d.use for d in pr.devices):
+            sc.cycles.device = 'GPU'
+            print('RENDER DEVICE', dev, '|', ', '.join(d.name for d in pr.devices if d.use), flush=True)
+            break
+    else:
+        print('WARNING no', want or 'OPTIX/CUDA/HIP/METAL/ONEAPI', 'GPU, rendering on CPU (slow)', flush=True)

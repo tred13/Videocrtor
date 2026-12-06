@@ -12,7 +12,7 @@ Check a story in 1 s before building: `python tools/story_lint.py stories/<name>
 
 Model file: `stories/cookie/story.json`.
 
-Render tiers (`--tier`): `draft` = EEVEE 16 spp at 50 % fast check, `preview` / `mid` = the hq look on your own GPU (50 % + 24 / 32 spp, upscaled to 1080x1920, resumable, `--frames a-b` for a part), `hq` = cloud farm (tools/farm_run.py, EEVEE 64-128 spp at native 1080x1920).
+Render tiers (`--tier`): `draft` Workbench check, `preview` / `mid` = the cloud hq look on your own GPU (50 % + 8 / 32 spp + OIDN, upscaled to 1080x1920, resumable, `--frames a-b` for a part; timings in research/RENDER_TIERS.md), `hq` = cloud farm (tools/farm_run.py).
 
 Minimal `story.json`:
 ```json
@@ -109,7 +109,7 @@ Story rules (story.py):
 | `dress` | (appended) | list of dress entries and row entries (below) |
 | `weather` | `none` | `none`, `snow` or `rain` (outdoor presets only; any other value is an error). Sparse falling meshes, no volumes |
 | `relight` | none | scene key: `[{"t": 8.0, "mood": "night"}]` changes the light mood AT A CUT inside the same scene (no rebuild). Keys, sun, rim, mood lights, world and exposure jump with constant keys; snapped to the nearest cut (a flip inside a shot pops, logged). The compositor grade and an outdoor sky gradient stay from the opening mood, so use it for light changes, not sky changes. `mood` takes the same seven values as `set.mood` |
-| `dof` | off | scene key: `true` (f-stop by shot size: close 2.8, insert 3.5, medium 4.5, full 8, wide 11) or a number (that f-stop). Focus sits on the shot's aim point; still cameras only (a moving camera's focus would drift), skipped with no warning on moves. Costs render time in EEVEE |
+| `dof` | off | scene key: `true` (f-stop by shot size: close 2.8, insert 3.5, medium 4.5, full 8, wide 11) or a number (that f-stop). Focus sits on the shot's aim point; still cameras only (a moving camera's focus would drift), skipped with no warning on moves. Costs render time in Cycles |
 
 `windows` and `doors` `wall` values use the same names as the walls above.
 

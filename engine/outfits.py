@@ -3,7 +3,7 @@
   lib('school2', 'shirt') -> path   tag + number (1 = first of that tag, sorted by id) or a bare asset id
 Roblox layout: each part gets the official 585x559 template regions (torso/arms/legs, 6 faces). Layers (Roblox order): base colour,
 pants (torso + legs), shirt (torso + arms); transparent template pixels show the layer below, so the cast colour stays visible.
-Each part gets ONE baked image (layers composited over its current base colour), so Workbench and EEVEE texture colour agree.
+Each part gets ONE baked image (layers composited over its current base colour), so Workbench/EEVEE texture colour and Cycles agree.
 Roblox axes -> ours: Front -Y, Back +Y, character Right = local -X, Left = +X, Top +Z, Bottom -Z (rig.py: 'R' = local -X)."""
 import json
 from pathlib import Path

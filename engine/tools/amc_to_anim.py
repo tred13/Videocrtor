@@ -191,14 +191,6 @@ def convert(asf, amc, slug, start=0.0, end=None, fps=30, src=120):
         for p, M0 in q0.items():
             if p in kf['p']:
                 kf['p'][p]['r'] = B._rotvec(B.mul(B.tr(M0), anims._rotvec(kf['p'][p]['r'])))
-    # R6 has one rigid box per part and no spine: a CMU head turn snaps the neck block sideways and a big torso
-    # twist shears the hips, so the head rides the torso and the torso is clamped to what a blocky body reads as
-    # natural. The arms already carry the gesture; nothing here changes where the character stands or looks.
-    lim = (math.radians(28), math.radians(22), math.radians(40))   # pitch, roll, yaw of the torso
-    for kf in kfs:
-        if 'Head' in kf['p']: kf['p']['Head']['r'] = [0.0, 0.0, 0.0]
-        t = kf['p'].get('Torso')
-        if t and 'r' in t: t['r'] = [max(-l, min(l, v)) for v, l in zip(t['r'], lim)]
     return kfs, {'slug': slug, 'source': Path(amc).name, 'fps': fps, 'frames': len(out),
                  'start': start, 'end': round(i1 / src, 2)}
 

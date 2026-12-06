@@ -1,6 +1,5 @@
 """story.py <story.json> [--tier none|draft|look|final|mid|preview] [--only k] [--jobs n] [--frames a-b] [--no-lint] - multi-location stories (tools/story_lint.py runs first).
-Every tier renders with EEVEE over EGL (the headless GPU path on Colab).
-Local GPU tiers: mid (hq look, 50 % + 32 spp, upscaled to 1080x1920) and preview (same at 8 spp); --frames a-b renders only
+Local GPU tiers: mid (hq look, 50 % + 32 spp + OIDN, upscaled to 1080x1920) and preview (same at 8 spp); --frames a-b renders only
 frames a..b of each scene (timing / spot checks: no scene video, no join); mid/preview frames resume after a stop.
 story.json = {'title', 'cast': [{name, shirt, pants, hair, skin, hair_style, face}],      # looks, shared by every scene
               'scenes': [{'set': {...}, 'seconds': s, 'cast': [{'name', 'at', 'yaw', 'face'}], 'props', 'beats', 'shots'}]}

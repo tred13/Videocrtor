@@ -130,7 +130,7 @@ def hair_dir(key):
 
 def _tinted_image(path, hex_col, name):
     """Hair texture -> its shading detail (luminance / mean) times the cast hair colour, baked into a new image so Workbench
-    drafts (TEXTURE colour) and the render show the same recoloured hair."""
+    drafts (TEXTURE colour) and Cycles show the same recoloured hair."""
     import numpy as np
     src = bpy.data.images.load(str(path), check_existing=True)
     w, h = src.size; px = np.empty(w * h * 4, np.float32); src.pixels.foreach_get(px); px = px.reshape(-1, 4)
@@ -215,7 +215,7 @@ def lib_hair(hp, hex_col, key, mat_name, torso=None):
         nt.links.new(tx.outputs['Color'], nt.nodes['Principled BSDF'].inputs['Base Color'])
     me.materials.append(m)
     o = bpy.data.objects.new('hair lib', me); bpy.context.collection.objects.link(o); o.parent = hp
-    o.visible_shadow = False   # big spiky library hair cast a dark smear across the face decal (SSJ Goku, R172);
+    o.visible_shadow = False   # big spiky library hair cast a dark smear across the face decal in Cycles (SSJ Goku, R172);
     return o                   # Roblox does not shadow faces with hair: it still receives light and reads 3D
 
 

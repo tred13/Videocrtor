@@ -6,7 +6,7 @@ Written for an AI assistant that has never seen this engine, and for the person 
 1. You write ONE file, `stories/<name>/story.json`: the cast (looks), then scenes (set, positions, timed beats, camera shots).
 2. `story.py` turns every scene into a Blender build: R6 Roblox-style characters walk, sit, talk, fight and react on their own.
 3. Every scene is checked by gates (body overlap, foot slide, hidden faces, jump cuts) and prints one `REPORT PASS|FAIL` line.
-4. The draft video is flat-shaded and fast; HQ (EEVEE on the GPU farm) is rendered on a GPU farm; `tools/sound_mix.py` adds SFX, music, voice, captions.
+4. The draft video is flat-shaded and fast; HQ (Cycles) is rendered on a GPU farm; `tools/sound_mix.py` adds SFX, music, voice, captions.
 5. Output: a 1080x1920 vertical Short. You never animate by hand: you direct with JSON.
 
 ## 2. Setup

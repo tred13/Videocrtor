@@ -343,8 +343,10 @@ def build():
     sc.camera = cam
 
     # ---------- render ----------
-    sc.render.engine = 'BLENDER_EEVEE' if bpy.app.version[0] >= 5 else 'BLENDER_EEVEE_NEXT'   # 4.2 = NEXT, 5.x = EEVEE
-    sc.eevee.taa_render_samples = 16 if PREVIEW else 64
+    sc.render.engine = 'CYCLES'; sc.cycles.device = 'CPU'
+    sc.cycles.samples = 24 if PREVIEW else 128; sc.cycles.use_denoising = True; sc.cycles.seed = 7
+    sc.cycles.adaptive_threshold = 0.03; sc.cycles.time_limit = 30 if PREVIEW else 200
+    sc.cycles.max_bounces = 8; sc.cycles.diffuse_bounces = 5
     sc.render.resolution_x, sc.render.resolution_y = 540, 960
     sc.render.resolution_percentage = 50 if PREVIEW else 100
     sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'
@@ -360,5 +362,5 @@ if __name__ == '__main__':
     sc.render.filepath = str(out); bpy.ops.render.render(write_still=True)
     bpy.ops.wm.save_as_mainfile(filepath=str(ROOT / 'still.blend'))
     (ROOT / 'render_log.json').write_text(json.dumps({'out': out.name, 'seconds': round(time.time() - t0, 1),
-                                                      'samples': sc.eevee.taa_render_samples}))
+                                                      'samples': sc.cycles.samples}))
     print('DONE', out, round(time.time() - t0, 1))
