@@ -400,23 +400,43 @@ ATMOSPHERE = {  # haze colour/opacity, shadow lift, midtone gamma, highlight gai
 
 def _bloom(sc, strength=0.35, threshold=1.0, atmosphere=False):
     """Subtle glow on bright highlights and lamps (compositor Glare, fog glow); everything below `threshold` untouched.
-    Blender 5: the compositor is a node GROUP on scene.compositing_node_group (scene.node_tree is gone)."""
+    5.x: the compositor is a node GROUP on scene.compositing_node_group. 4.2: it is scene.node_tree with a Composite
+    node for the output. Same nodes either way, so the look is identical on both versions."""
+    five = bpy.app.version >= (5, 0, 0)
     if sc.get('big_beam'): strength = max(strength, 1.6)   # a big energy beam must bloom (white-hot core, coloured halo)
-    ng = sc.compositing_node_group
-    if ng is None or not ng.get('look_atmosphere'):
-        ng = bpy.data.node_groups.new('Look atmosphere', 'CompositorNodeTree')
-        ng['look_atmosphere'] = True
+    if five:
+        ng = sc.compositing_node_group
+        if ng is None or not ng.get('look_atmosphere'):
+            ng = bpy.data.node_groups.new('Look atmosphere', 'CompositorNodeTree')
+            ng['look_atmosphere'] = True
+    else:
+        sc.use_nodes = True; sc.render.use_compositing = True
+        ng = sc.node_tree
     for nd in list(ng.nodes): ng.nodes.remove(nd)
-    if not any(i.in_out == 'OUTPUT' for i in ng.interface.items_tree):
+    def mk(*names):   # 4.2's compositor owns its own node classes; 5.x folded them into the Shader* ones
+        for name in (names if five else tuple(reversed(names))):
+            try:
+                nd = ng.nodes.new(name)
+                if nd is not None: return nd
+            except RuntimeError: pass
+        raise RuntimeError('compositor has no node ' + ' / '.join(names))
+    if five and not any(i.in_out == 'OUTPUT' for i in ng.interface.items_tree):
         ng.interface.new_socket('Image', in_out='OUTPUT', socket_type='NodeSocketColor')
     if sc.get('lowkey_active'):
         for layer in sc.view_layers:
             layer.use_pass_object_index = True; layer.use_pass_diffuse_color = True; layer.update_render_passes()
     if atmosphere:
         for layer in sc.view_layers: layer.use_pass_mist = True; layer.update_render_passes()
-    rl = ng.nodes.new('CompositorNodeRLayers'); gl = ng.nodes.new('CompositorNodeGlare'); out = ng.nodes.new('NodeGroupOutput')
+    rl = ng.nodes.new('CompositorNodeRLayers'); gl = ng.nodes.new('CompositorNodeGlare')
+    out = ng.nodes.new('NodeGroupOutput' if five else 'CompositorNodeComposite')
     for k, v in (('Type', 'Fog Glow'), ('Quality', 'High'), ('Threshold', threshold), ('Strength', strength), ('Size', .9 if sc.get('big_beam') else 0.6)):
-        gl.inputs[k].default_value = v
+        try:
+            gl.inputs[k].default_value = v
+        except (KeyError, TypeError):   # 4.2: Glare keeps these as node properties, and Size is an int (2..9)
+            old = {'Type': ('glare_type', 'FOG_GLOW' if v == 'Fog Glow' else 'BLOOM'),
+                   'Quality': ('quality', 'HIGH'), 'Threshold': ('threshold', v),
+                   'Size': ('size', 9 if sc.get('big_beam') else 7)}.get(k)
+            if old: setattr(gl, old[0], old[1])
     rl.scene = sc
     image = rl.outputs['Image']
     if atmosphere:
@@ -429,13 +449,18 @@ def _bloom(sc, strength=0.35, threshold=1.0, atmosphere=False):
         sc.world.mist_settings.start = 8 if sc.get('look_outdoor') else 2
         sc.world.mist_settings.depth = 45 if sc.get('look_outdoor') else 14
         sc.world.mist_settings.falloff = 'LINEAR'
-        fac = ng.nodes.new('ShaderNodeMath'); fac.operation = 'MULTIPLY'; fac.inputs[1].default_value = amount
+        fac = mk('ShaderNodeMath', 'CompositorNodeMath'); fac.operation = 'MULTIPLY'; fac.inputs[1].default_value = amount
         ng.links.new(rl.outputs['Mist'], fac.inputs[0])
-        haze = ng.nodes.new('ShaderNodeMixRGB'); haze.blend_type = 'MIX'; haze.inputs[2].default_value = (*color, 1)
+        haze = mk('ShaderNodeMixRGB', 'CompositorNodeMixRGB'); haze.blend_type = 'MIX'; haze.inputs[2].default_value = (*color, 1)
         ng.links.new(fac.outputs[0], haze.inputs[0]); ng.links.new(image, haze.inputs[1])
         grade = ng.nodes.new('CompositorNodeColorBalance')
-        for name, value in (('Lift', lift), ('Gamma', gamma), ('Gain', gain)):
-            next(s for s in grade.inputs if s.name == name and s.type == 'RGBA').default_value = (*value, 1)
+        if any(s.name in ('Lift', 'Gamma', 'Gain') for s in grade.inputs):
+            for name, value in (('Lift', lift), ('Gamma', gamma), ('Gain', gain)):
+                next(s for s in grade.inputs if s.name == name and s.type == 'RGBA').default_value = (*value, 1)
+        else:   # 4.2 keeps lift/gamma/gain as colour properties, not sockets
+            for name, value in (('lift', lift), ('gamma', gamma), ('gain', gain)):
+                try: setattr(grade, name, tuple(value))
+                except (TypeError, AttributeError): pass
         ng.links.new(haze.outputs[0], grade.inputs['Image']); image = grade.outputs['Image']
     if sc.get('lowkey_active'):
         sat = ng.nodes.new('CompositorNodeHueSat')
@@ -445,18 +470,18 @@ def _bloom(sc, strength=0.35, threshold=1.0, atmosphere=False):
         # Saturation must not turn lit trees and coloured walls into black silhouettes.
         before, after = ng.nodes.new('CompositorNodeRGBToBW'), ng.nodes.new('CompositorNodeRGBToBW')
         ng.links.new(image, before.inputs[0]); ng.links.new(sat.outputs['Image'], after.inputs[0])
-        ratio = ng.nodes.new('ShaderNodeMath'); ratio.operation = 'DIVIDE'
+        ratio = mk('ShaderNodeMath', 'CompositorNodeMath'); ratio.operation = 'DIVIDE'
         ng.links.new(before.outputs[0], ratio.inputs[0]); ng.links.new(after.outputs[0], ratio.inputs[1])
-        bright = ng.nodes.new('ShaderNodeMixRGB'); bright.blend_type = 'MULTIPLY'; bright.inputs[0].default_value = 1
+        bright = mk('ShaderNodeMixRGB', 'CompositorNodeMixRGB'); bright.blend_type = 'MULTIPLY'; bright.inputs[0].default_value = 1
         ng.links.new(sat.outputs['Image'], bright.inputs[1]); ng.links.new(ratio.outputs[0], bright.inputs[2])
         image = bright.outputs[0]
         # Grade the set, preserving the cast's material colours under neutral light.
         mask = ng.nodes.new('CompositorNodeIDMask'); mask.inputs['Index'].default_value = 1; mask.inputs['Anti-Alias'].default_value = True
         ng.links.new(rl.outputs['Object Index'], mask.inputs[0])
-        mix = ng.nodes.new('ShaderNodeMixRGB')
+        mix = mk('ShaderNodeMixRGB', 'CompositorNodeMixRGB')
         ng.links.new(mask.outputs[0], mix.inputs[0]); ng.links.new(image, mix.inputs[1])
         # Indirect coloured bounce must not recolour the cast either.
-        hue = ng.nodes.new('ShaderNodeMixRGB'); hue.blend_type = 'HUE'; hue.inputs[0].default_value = 1
+        hue = mk('ShaderNodeMixRGB', 'CompositorNodeMixRGB'); hue.blend_type = 'HUE'; hue.inputs[0].default_value = 1
         ng.links.new(rl.outputs['Image'], hue.inputs[1]); ng.links.new(rl.outputs['Diffuse Color'], hue.inputs[2])
         ng.links.new(hue.outputs[0], mix.inputs[2]); image = mix.outputs[0]
     if (sc.get('look_day_interior') and sc.get('daylight_active')) or (sc.get('look_day_exterior') and sc.get('lowkey_active')):
@@ -479,19 +504,19 @@ def _bloom(sc, strength=0.35, threshold=1.0, atmosphere=False):
             except Exception: sized = False
         if sized:
             ng.links.new(em.outputs[0], bl.inputs[0])
-            inv = ng.nodes.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0
+            inv = mk('ShaderNodeMath', 'CompositorNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0
             ng.links.new(bl.outputs[0], inv.inputs[1])
-            fall = ng.nodes.new('ShaderNodeMath'); fall.operation = 'MULTIPLY'; fall.inputs[1].default_value = 0.34
+            fall = mk('ShaderNodeMath', 'CompositorNodeMath'); fall.operation = 'MULTIPLY'; fall.inputs[1].default_value = 0.34
             ng.links.new(inv.outputs[0], fall.inputs[0])
-            vg = ng.nodes.new('ShaderNodeMix'); vg.data_type = 'RGBA'; vg.blend_type = 'MULTIPLY'
-            ng.links.new(fall.outputs[0], vg.inputs['Factor'])
-            ng.links.new(glow, vg.inputs[6])
-            vg.inputs[7].default_value = (.07, .07, .09, 1)   # dark navy, not pure black (black corners read as a broken frame)
-            glow = vg.outputs[2]
+            vg = mk('ShaderNodeMixRGB', 'CompositorNodeMixRGB'); vg.blend_type = 'MULTIPLY'
+            ng.links.new(fall.outputs[0], vg.inputs['Fac'])
+            ng.links.new(glow, vg.inputs[1])
+            vg.inputs[2].default_value = (.07, .07, .09, 1)   # dark navy, not pure black (black corners read as a broken frame)
+            glow = vg.outputs[0]
         else:
             ng.nodes.remove(em); ng.nodes.remove(bl); print('WARNING vignette: mask sockets not found, left off')
-    ng.links.new(glow, out.inputs[0])
-    sc.compositing_node_group = ng
+    ng.links.new(glow, out.inputs[0] if five else out.inputs['Image'])
+    if five: sc.compositing_node_group = ng
 
 
 def _lowkey(sc, enabled):
@@ -858,7 +883,8 @@ def tier(sc, name, device=None):
     for o in sc.objects:
         if o.get('day_rim'): o.hide_render = not (atmosphere and sc.get('daylight_active') and os.environ.get('LOOK_RIM', '1') != '0')
         if o.name.startswith('VFX weather'): o.hide_render = not atmosphere
-    if not atmosphere and name != 'hq' and sc.compositing_node_group and sc.compositing_node_group.get('look_atmosphere'):
+    _clear = getattr(sc, 'compositing_node_group', None)   # 4.2 has no scene-level compositor group
+    if not atmosphere and name != 'hq' and _clear and _clear.get('look_atmosphere'):
         sc.compositing_node_group = None
     r.resolution_x, r.resolution_y = frame_size(sc)   # native story frame (1080x1920): the percentage below is the only shrink
     r.image_settings.file_format = 'PNG'
