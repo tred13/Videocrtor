@@ -23,9 +23,21 @@ Exit codes:
     1  a failure (bpy missing for --version, or the script raised)
     2  bad command line (no -P script given)
 """
+import glob
 import os
 import runpy
 import sys
+
+def _gpu_env():
+    """Pick the NVIDIA EGL vendor before bpy loads, or EEVEE gets Mesa's software EGL and dies with
+    EGL_BAD_MATCH (Colab installs libegl1 for bpy, which adds a 50_mesa.json next to 10_nvidia.json).
+    OpenGL, not Vulkan: the T4 image cannot create a Vulkan 1.1 instance and EEVEE then never reaches EGL."""
+    if not os.environ.get('__EGL_VENDOR_LIBRARY_FILENAMES'):
+        nv = sorted(glob.glob('/usr/share/glvnd/egl_vendor.d/*[Nn][Vv][Ii][Dd][Ii][Aa]*.json'))
+        if nv: os.environ['__EGL_VENDOR_LIBRARY_FILENAMES'] = ':'.join(nv)
+    os.environ.setdefault('BLENDER_GPU_BACKEND', 'opengl')
+
+_gpu_env()
 
 VERSION = "1.0.0"
 
