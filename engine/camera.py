@@ -15,6 +15,8 @@ S = ia.S
 # kind -> (frame height at the subject in metres, aim height in studs above the floor)
 SIZES = {'close': (1.3, 4.62), 'medium': (2.7, 3.7), 'full': (4.2, 2.8), 'wide': (6.5, 2.8), 'insert': (0.9, None)}   # close: head ~60 % (reference)
 LAST = {'cam': None}
+DOF = [None]   # scene `dof`: True (f-stop by shot size) or a number; set by build, off by default
+DOF_KIND = {'close': 2.8, 'insert': 3.5, 'medium': 4.5, 'full': 8.0, 'wide': 11.0}
 HIST = {}   # shot name -> (azimuth, pitch) of its chosen camera, in shot order (variety rule)
 RING_EXTRA = []
 SAFE_KEYS = set()            # safe high-corner spots: always scored in stage 2 (they must not crowd out the regular finalists)              # extra azimuths for a retry (shot() fills it when the first choice is poor)
@@ -1564,6 +1566,10 @@ def _shot(sc, name, f0, f1, kind='medium', subjects=(), side=0.0, lens=50, push=
     P, A = best[1], best[2]
     fvis = {k: x for k, x in v.items() if ' face' in k}
     m = sc.timeline_markers.new(name, frame=f0); m.camera = cam
+    if DOF[0] and not moving and not push and not track and not motion:   # opt-in per scene: a MOVING camera's focus would drift off the subject
+        bpy.context.view_layer.update(); d = cam.data
+        d.dof.use_dof = True; d.dof.focus_distance = max(0.6, (cam.matrix_world.translation - A).length)
+        d.dof.aperture_fstop = DOF_KIND.get(kind, 5.6) if DOF[0] is True else float(DOF[0])   # bool is an int: True must not become f/1
     cam['on'] = on_key; LAST['cut'] = None
     cam['follow'] = bool(len(best) > 7 and motion == 'follow')
     if ots_first and len(chs_) == 2 and any(best[1] is o[0] for o in ots):   # the shot IS over the shoulder: remember its side of the line

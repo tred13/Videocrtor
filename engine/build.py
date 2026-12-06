@@ -2582,7 +2582,7 @@ def build(spec, log):
         for m_ in list(sc.timeline_markers):
             if m_.camera is c_: sc.timeline_markers.remove(m_)
         camera.HIST.pop(c_.name, None); bpy.data.objects.remove(c_, do_unlink=True)
-    i = 0; cams_ = []; cheated_ = set()   # cams_[k] = the camera of shots[k] (R240 merge of near-duplicate pieces)
+    i = 0; cams_ = []; cheated_ = set(); camera.DOF[0] = spec.get('dof')   # cams_[k] = the camera of shots[k] (R240 merge of near-duplicate pieces)
     while i < len(shots):   # index loop: a failing shot can be cut at a head turn and re-shot (below)
         s = shots[i]
         f0 = F(s['t'], fps); f1 = (F(shots[i + 1]['t'], fps) - 1) if i + 1 < len(shots) else n - 1
@@ -2782,6 +2782,18 @@ def build(spec, log):
         for t in s.get('shake', []):
             ia.cam_shake(sc, cam, F(t, fps), s.get('shake_amp', 0.05), seed=F(t, fps))
         cams_.append(cam); i += 1
+    for rk in sorted(spec.get('relight') or [], key=lambda r: float(r.get('t', 0))):
+        t_ = float(rk.get('t', 0)); mk_ = sorted(sc.timeline_markers, key=lambda m: m.frame)
+        if not mk_: break
+        near = min(mk_, key=lambda m: abs(m.frame - F(t_, fps)))   # a light flip inside a shot pops: snap to the nearest cut
+        if abs(near.frame - F(t_, fps)) > fps * 0.2:
+            log.setdefault('notes', []).append(f"relight at {t_}s snapped to the cut at {near.frame / fps:.2f}s")
+        if near.frame <= 1:
+            log.setdefault('errors', []).append(f"relight at {t_}s lands on the first frame (it is the scene's opening mood, not a cut)"); continue
+        if look.relight(sc, near.frame, rk.get('mood')):
+            log.setdefault('notes', []).append(f"relight '{rk.get('mood')}' from the cut at {near.frame / fps:.2f}s")
+        else:
+            log.setdefault('errors', []).append(f"relight at {t_}s: unknown mood '{rk.get('mood')}'")
     for o in shafts_: o.hide_viewport = False   # back for the render
     TT_['shots'] = round(time.time() - T0_ - sum(TT_.values()), 1)
     # PHYSICAL GATES on the FINAL animation (after the shots: per-shot cheats rotate roots on the cuts, Codex review #11)

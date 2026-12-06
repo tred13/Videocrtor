@@ -165,7 +165,7 @@ def apply(sc, preset='soft_window', info=None):
     m = MOODS.get(mood)
     if m is None: print('WARNING unknown mood', mood); mood, m = 'default', MOODS['default']
     if m.get('time') and info is not None: info = dict(info, time=m['time'])
-    _base(sc, preset, info); _mood(sc, m, info); neutral_bounce()
+    _base(sc, preset, info); _mood(sc, m, info, mood); neutral_bounce()
     sc['look_mood'], sc['look_outdoor'] = mood, bool((info or {}).get('outdoor'))
     sc['look_time'] = (info or {}).get('time', 'day')
     sc['look_preset'] = (((info or {}).get('spec') or {}).get('preset', 'classroom' if info is None else 'room'))
@@ -285,23 +285,104 @@ def _tint_world(sc, tint, mult):
         c.default_value = tuple(a * b for a, b in zip(c.default_value, (*tint, 1)))
 
 
-def _mood(sc, m, info):
+def _mood(sc, m, info, mood=None):
     out = (info or {}).get('outdoor', False)
+    if not sc.get('look_base'):   # the pre-mood state relight() re-derives every mood from
+        sc['look_base'] = True; sc['look_base_exposure'] = sc.view_settings.exposure
+        bg = next((n for n in (sc.world.node_tree.nodes if sc.world and sc.world.use_nodes else []) if n.type == 'BACKGROUND'), None)
+        if bg:
+            sc['look_base_world_color'] = tuple(bg.inputs['Color'].default_value)[:3]
+            sc['look_base_world_strength'] = bg.inputs['Strength'].default_value
     for o in [o for o in bpy.data.objects if o.type == 'LIGHT']:
         role = _ROLE.get(o.name, 'prac' if o.name.startswith(('Street lamp', 'Lamp')) else 'fill'); col, mult = m.get(role, (None, 1))
+        if not o.get('look_base'):
+            o['look_base'] = True; o['look_base_energy'] = o.data.energy; o['look_base_color'] = tuple(o.data.color); o['look_role'] = role
         if role in ('key', 'fill') and col: o.data.color = col
         o.data.energy *= mult
         if o.name == 'Sun' and out and m.get('sun'): o.location = Vector(m['sun']); o.rotation_euler = (-o.location).to_track_quat('-Z', 'Y').to_euler()
     if m.get('sky') and out: _sky(sc, m['sky'])
     if m.get('world'): _tint_world(sc, *m['world'])
-    for name, kind, loc, tgt, w, col, size in m.get('add', []): _light(name, kind, loc, tgt, w, col, size)
+    for name, kind, loc, tgt, w, col, size in m.get('add', []):
+        o = bpy.data.objects.get(name) or _light(name, kind, loc, tgt, w, col, size)
+        o['look_add'] = mood or True; o['look_add_watts'] = w
     if os.environ.get('LOOK_RIM', '1') != '0' and m.get('rim'):
-        col, w = m['rim']; _light('Rim cool', 'AREA', (-2.6, 3.4, 3.4), (0, -1.2, 1.3), w, col, 3)
+        col, w = m['rim']; o = _light('Rim cool', 'AREA', (-2.6, 3.4, 3.4), (0, -1.2, 1.3), w, col, 3)
+        o['look_rim'] = True
     sc.view_settings.exposure += m.get('exp', 0)
     if os.environ.get('LOOK_DEBUG'): print('LOOKDBG', [(x.name, tuple(round(c, 2) for c in x.data.color), round(x.data.energy, 1)) for x in bpy.data.objects if x.type == 'LIGHT'])
     if m.get('look'):
         try: sc.view_settings.look = m['look']
         except TypeError: pass
+
+
+def relight(sc, f, mood):
+    """Cut the scene onto another mood at frame f: key, sun, rim, mood lights, world and exposure jump with
+    CONSTANT interpolation, derived from the base values apply() recorded. Nothing is rebuilt, so the set,
+    cast and shots stay exactly as they were. Returns True when the keys were written.
+    Limits: the compositor grade / atmosphere colour of the starting mood stays, and an outdoor sky gradient
+    (_sky) is not swapped (the world tint still darkens it); use these moods for light changes, not sky changes."""
+    m = MOODS.get(mood or '')
+    if m is None:
+        print('WARNING relight: unknown mood', mood); return False
+    if not sc.get('look_base'):
+        print('WARNING relight: apply() has not run'); return False
+    from space import fcurves_of
+    f, prev = int(f), int(f) - 1
+    for o in [o for o in bpy.data.objects if o.type == 'LIGHT']:
+        if o.get('look_role'):
+            role = o['look_role']; col, mult = m.get(role, (None, 1))
+            o.data.keyframe_insert('energy', frame=prev)
+            o.data.energy = o['look_base_energy'] * mult; o.data.keyframe_insert('energy', frame=f)
+            old = tuple(o.data.color)
+            o.data.color = old; o.data.keyframe_insert('color', frame=prev)
+            o.data.color = col or tuple(o['look_base_color']); o.data.keyframe_insert('color', frame=f)
+        elif o.get('look_rim'):
+            col, w = m.get('rim', (None, 0))
+            o.data.keyframe_insert('energy', frame=prev)
+            o.data.energy = w; o.data.keyframe_insert('energy', frame=f)
+            if col:
+                old = tuple(o.data.color)
+                o.data.color = old; o.data.keyframe_insert('color', frame=prev)
+                o.data.color = col; o.data.keyframe_insert('color', frame=f)
+        elif o.get('look_add'):
+            on = o['look_add'] == mood
+            o.data.keyframe_insert('energy', frame=prev)
+            o.data.energy = o['look_add_watts'] if on else 0.0; o.data.keyframe_insert('energy', frame=f)
+    for name, kind, loc, tgt, w, col, size in m.get('add', []):
+        if bpy.data.objects.get(name): continue
+        o = _light(name, kind, loc, tgt, w, col, size); o['look_add'] = mood; o['look_add_watts'] = w
+        o.data.energy = 0.0; o.data.keyframe_insert('energy', frame=prev)
+        o.data.energy = w; o.data.keyframe_insert('energy', frame=f)
+    sun = bpy.data.objects.get('Sun')
+    if sun and sc.get('look_outdoor') and m.get('sun'):
+        for path in ('location', 'rotation_euler'):
+            val = Vector(m['sun']) if path == 'location' else (-Vector(m['sun'])).to_track_quat('-Z', 'Y').to_euler()
+            getattr(sun, path)[:] = getattr(sun, path)[:]; sun.keyframe_insert(path, frame=prev)
+            setattr(sun, path, val); sun.keyframe_insert(path, frame=f)
+    w_ = sc.world
+    bg = next((n for n in w_.node_tree.nodes if n.type == 'BACKGROUND'), None) if w_ and w_.use_nodes else None
+    if bg and 'look_base_world_color' in sc:
+        bg.inputs['Color'].default_value[:] = bg.inputs['Color'].default_value[:]; bg.inputs['Color'].keyframe_insert('default_value', frame=prev)
+        bg.inputs['Strength'].default_value = bg.inputs['Strength'].default_value; bg.inputs['Strength'].keyframe_insert('default_value', frame=prev)
+        tc, ts = m.get('world', ((1, 1, 1), 1)); base = tuple(sc['look_base_world_color'])
+        bg.inputs['Color'].default_value = (base[0] * tc[0], base[1] * tc[1], base[2] * tc[2], 1)
+        bg.inputs['Color'].keyframe_insert('default_value', frame=f)
+        bg.inputs['Strength'].default_value = sc['look_base_world_strength'] * ts
+        bg.inputs['Strength'].keyframe_insert('default_value', frame=f)
+    sc.view_settings.exposure = sc.view_settings.exposure; sc.view_settings.keyframe_insert('exposure', frame=prev)
+    sc.view_settings.exposure = sc['look_base_exposure'] + m.get('exp', 0); sc.view_settings.keyframe_insert('exposure', frame=f)
+    curves = []
+    for o in bpy.data.objects:   # energy/colour keys live on the LIGHT datablock, location/rotation on the object
+        if o.get('look_role') or o.get('look_rim') or o.get('look_add'):
+            curves += fcurves_of(o)
+            if o.type == 'LIGHT': curves += fcurves_of(o.data)
+    if bg and bg.id_data.animation_data and bg.id_data.animation_data.action:
+        curves += fcurves_of(bg.id_data)
+    curves += fcurves_of(sc)
+    for fc in curves:
+        for kp in fc.keyframe_points: kp.interpolation = 'CONSTANT'
+    sc['look_mood_end'] = mood   # look_mood stays the opening mood: the compositor grade and _lowkey read it
+    return True
 
 
 # shortcut: mist has no light in-scattering; use local volumes when moving lights must illuminate fog.
@@ -378,7 +459,35 @@ def _bloom(sc, strength=0.35, threshold=1.0, atmosphere=False):
     if (sc.get('look_day_interior') and sc.get('daylight_active')) or (sc.get('look_day_exterior') and sc.get('lowkey_active')):
         sat = ng.nodes.new('CompositorNodeHueSat'); sat.inputs['Saturation'].default_value = 1.4 if sc.get('look_day_interior') else DAY_EXT['sat']
         ng.links.new(image, sat.inputs['Image']); image = sat.outputs['Image']
-    ng.links.new(image, gl.inputs['Image']); ng.links.new(gl.outputs['Image'], out.inputs[0])
+    ng.links.new(image, gl.inputs['Image'])
+    glow = gl.outputs['Image']
+    if os.environ.get('LOOK_VIGNETTE', '1') != '0':   # soft corner falloff: a flat, evenly lit frame reads as a game screenshot
+        em = ng.nodes.new('CompositorNodeEllipseMask')
+        bl = ng.nodes.new('CompositorNodeBlur')
+        px = max(48, int(min(sc.render.resolution_x, sc.render.resolution_y) * 0.22))
+        sized = True
+        try: em.inputs['Size'].default_value = (1.05, 1.05)
+        except Exception:
+            try: em.mask_width = em.mask_height = 1.05
+            except Exception: sized = False   # an unsized mask defaults to half the frame: a hard black border, worse than none
+        try: bl.inputs['Size'].default_value = (px, px)
+        except Exception:
+            try: bl.size_x = bl.size_y = px
+            except Exception: sized = False
+        if sized:
+            ng.links.new(em.outputs[0], bl.inputs[0])
+            inv = ng.nodes.new('ShaderNodeMath'); inv.operation = 'SUBTRACT'; inv.inputs[0].default_value = 1.0
+            ng.links.new(bl.outputs[0], inv.inputs[1])
+            fall = ng.nodes.new('ShaderNodeMath'); fall.operation = 'MULTIPLY'; fall.inputs[1].default_value = 0.34
+            ng.links.new(inv.outputs[0], fall.inputs[0])
+            vg = ng.nodes.new('ShaderNodeMix'); vg.data_type = 'RGBA'; vg.blend_type = 'MULTIPLY'
+            ng.links.new(fall.outputs[0], vg.inputs['Factor'])
+            ng.links.new(glow, vg.inputs[6])
+            vg.inputs[7].default_value = (.07, .07, .09, 1)   # dark navy, not pure black (black corners read as a broken frame)
+            glow = vg.outputs[2]
+        else:
+            ng.nodes.remove(em); ng.nodes.remove(bl); print('WARNING vignette: mask sockets not found, left off')
+    ng.links.new(glow, out.inputs[0])
     sc.compositing_node_group = ng
 
 

@@ -357,6 +357,25 @@ class SchemaDriftTests(unittest.TestCase):
                 enum = scene["set"]["properties"]["preset"]["enum"]
                 self.assertLessEqual(set(presets), set(enum), "a set the engine builds is missing from the schema")
 
+    def test_relight_and_dof_exist_in_the_lint_and_the_schema(self):
+        schema = json.loads(Path(os.path.join(ROOT, "schemas", "story.schema.json")).read_text())
+        with open(os.path.join(ROOT, "engine", "tools", "story_lint.py")) as fh:
+            lint = fh.read()
+        scene = schema["$defs"]["scene"]["properties"]
+        lint_scene = next(set(ast.literal_eval(n.value)) for n in ast.parse(lint).body
+                          if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "SCENE")
+        for key in ("relight", "dof"):
+            self.assertIn(key, lint_scene, f"{key} missing from story_lint SCENE")
+            self.assertIn(key, scene, f"{key} missing from the schema's scene")
+        story = json.loads(Path(os.path.join(ROOT, "stories", "six_more_minutes", "story.json")).read_text())
+        story["scenes"][0]["relight"] = [{"t": 2.0, "mood": "night"}]
+        story["scenes"][0]["dof"] = True
+        import jsonschema
+        jsonschema.validate(story, schema)
+        story["scenes"][0]["relight"] = [{"t": 2.0, "mood": "nope"}]
+        with self.assertRaises(jsonschema.ValidationError):
+            jsonschema.validate(story, schema)
+
     def test_the_newest_story_validates(self):
         story = os.path.join(ROOT, "stories", "six_more_minutes", "story.json")
         r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "validate_story.py"), str(story)],

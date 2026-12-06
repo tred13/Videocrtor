@@ -14,7 +14,8 @@ A = E / 'assets'
 TOP = {'title', 'fps', 'mood', 'cast', 'scenes', 'seed', 'camera', 'look', 'set', 'auto_acting', 'strict_crowd', 'frame',
        'format', 'header', 'captions', 'narrator', 'voices', 'cards', 'split', 'hud', 'blood', 'bruises'}   # frame: B1 [w, h]
 SCENE = {'set', 'seconds', 'cast', 'props', 'creatures', 'beats', 'shots', 'look', 'breathe', 'fps', 'camera', 'establish', 'inserts', 'reactions',
-         'pitch', 'ecu', 'auto_acting', 'auto_faces', 'strict_crowd', 'music', 'title', 'crowd', 'blood', 'bruises', 'fights', 'falls'}
+         'pitch', 'ecu', 'auto_acting', 'auto_faces', 'strict_crowd', 'music', 'title', 'crowd', 'blood', 'bruises', 'fights', 'falls',
+         'relight', 'dof'}
 SET = {'preset', 'size', 'height', 'wall', 'trim', 'floor', 'floor_color', 'door', 'wall_low', 'wainscot', 'windows', 'doors', 'decor',
        'ceiling_lamps', 'seed', 'time', 'mood', 'outdoor', 'park', 'dress', 'rbx', 'at', 'rot', 'scale', 'ground', 'board', 'notes', 'desks', 'weather'}
 LOOKS = {'name', 'shirt', 'pants', 'skin', 'hair', 'hair_style', 'face', 'face_family', 'face_marks', 'outfit', 'accessories'}
@@ -490,6 +491,15 @@ def lint_scene(R, L, S, sc, si, looks, sdir, fps):
     unknown(R, W, sc, SCENE, 'scene')
     secs = sc.get('seconds')
     if not num(secs) or secs <= 0: R.err(W, 'seconds', 'missing or not a positive number -> "seconds": 6'); secs = 1e9
+    for rk in sc.get('relight', []) or []:
+        if not isinstance(rk, dict):
+            R.err(W, 'relight', 'each entry is {"t": seconds, "mood": "night"}'); continue
+        if not num(rk.get('t')) or not 0 < rk['t'] < secs:
+            R.err(W, 'relight', f"t {rk.get('t')!r} is not inside the scene (0 < t < {secs:g})")
+        if rk.get('mood') not in ('default', 'warm', 'cool', 'dramatic', 'sunset', 'night', 'spooky'):
+            R.err(W, 'relight', f"mood {rk.get('mood')!r} is not a music-free light mood -> default, warm, cool, dramatic, sunset, night, spooky")
+    if 'dof' in sc and not (isinstance(sc['dof'], bool) or (num(sc['dof']) and 1 <= sc['dof'] <= 22)):
+        R.err(W, 'dof', f"{sc['dof']!r} must be true or an f-stop number 1-22")
     st = {**S.get('set', {}), **sc.get('set', {})} if isinstance(sc.get('set', {}), dict) else {}
     unknown(R, W + ' set', st, SET, 'set')
     preset = st.get('preset', 'classroom')

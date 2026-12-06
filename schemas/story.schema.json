@@ -608,6 +608,50 @@
             "additionalProperties": false
           }
         },
+        "relight": {
+          "type": "array",
+          "maxItems": 6,
+          "description": "engine key (see engine/short.schema.md): light-mood changes at cuts inside the scene",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "t",
+              "mood"
+            ],
+            "properties": {
+              "t": {
+                "type": "number",
+                "minimum": 0.5,
+                "maximum": 30
+              },
+              "mood": {
+                "enum": [
+                  "default",
+                  "warm",
+                  "cool",
+                  "dramatic",
+                  "sunset",
+                  "night",
+                  "spooky"
+                ]
+              }
+            }
+          }
+        },
+        "dof": {
+          "description": "engine key (see engine/short.schema.md): depth of field, true = f-stop by shot size or a number; still shots only",
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "number",
+              "minimum": 1,
+              "maximum": 22
+            }
+          ]
+        },
         "shots": {
           "type": "array",
           "minItems": 1,
