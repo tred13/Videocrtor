@@ -810,7 +810,8 @@ def _engine(sc, name):
     """EEVEE is the renderer: a raster pass over EGL, the only path that runs on a headless GPU box (Colab T4).
     There are no bounce controls and no OIDN here, so edge softness comes from the light sizes already in the set."""
     ids = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items]
-    want = next((i for i in ('BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE') if i in ids), None)
+    want = 'BLENDER_EEVEE' if bpy.app.version[0] >= 5 else 'BLENDER_EEVEE_NEXT'   # 4.2 = NEXT, 5.x = EEVEE
+    if want not in ids: want = next((i for i in ('BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE') if i in ids), None)
     if want is None: raise SystemExit(f'this Blender has no EEVEE (engines {ids})')
     r = sc.render; r.engine = want
     e = sc.eevee

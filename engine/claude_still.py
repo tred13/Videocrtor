@@ -343,7 +343,7 @@ def build():
     sc.camera = cam
 
     # ---------- render ----------
-    sc.render.engine = 'BLENDER_EEVEE_NEXT' if 'BLENDER_EEVEE_NEXT' in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items] else 'BLENDER_EEVEE'
+    sc.render.engine = 'BLENDER_EEVEE' if bpy.app.version[0] >= 5 else 'BLENDER_EEVEE_NEXT'   # 4.2 = NEXT, 5.x = EEVEE
     sc.eevee.taa_render_samples = 16 if PREVIEW else 64
     sc.render.resolution_x, sc.render.resolution_y = 540, 960
     sc.render.resolution_percentage = 50 if PREVIEW else 100
