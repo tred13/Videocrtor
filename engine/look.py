@@ -3,7 +3,7 @@ Preset 'soft_window' = Codex cook20 lights (positions scaled by sets.K, energy x
 AgX Medium High Contrast, exposure -0.25. Tiers: draft (Workbench), look (Cycles 8 spp 50%), final (Cycles 32 spp 100%),
 hq (cloud farm look), mid / preview (the hq look on the local GPU at 50 %, 32 / 8 spp + OIDN, resumable, upscaled to 1080x1920).
 Look/final/HQ concentrate light on the cast; draft retains the base lighting and grade."""
-import os, math, time
+import os, math, sys, time
 try:
     import bpy
 except ModuleNotFoundError as error:
@@ -806,6 +806,34 @@ def upscale(out, up, size=(1080, 1920)):
     return Path(out), ['-vf', f'scale={size[0]}:{size[1]}:flags=lanczos']
 
 
+def engine_choice():
+    """--engine cycles|eevee (or RENDER_ENGINE). Cycles is the default: EEVEE needs a live GL context, which a headless
+    Linux box only has through EGL (a GPU driver plus libEGL), so it stays opt-in and every other tier is untouched."""
+    a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
+    for i, v in enumerate(a):
+        if v == '--engine' and i + 1 < len(a): return a[i + 1].strip().lower()
+        if v.startswith('--engine='): return v.split('=', 1)[1].strip().lower()
+    return os.environ.get('RENDER_ENGINE', 'cycles').strip().lower()
+
+
+def _eevee(sc, name):
+    """EEVEE path (opt-in). Same scene, lights and compositor bloom; a raster pass instead of path tracing.
+    It has no bounce controls and no OIDN, so edge softness comes from the light sizes already in the set."""
+    ids = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items]
+    want = next((i for i in ('BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE') if i in ids), None)
+    if want is None: raise SystemExit(f'--engine eevee: this Blender has no EEVEE (engines {ids})')
+    r = sc.render; r.engine = want
+    e = sc.eevee
+    e.taa_render_samples = {'draft': 16, 'look': 16, 'preview': 24, 'mid': 32, 'final': 48, 'hq': 64}.get(name, 32)
+    for attr, val in (('use_gtao', True), ('gtao_distance', 0.35), ('use_raytracing', True), ('use_shadows', True),
+                      ('use_soft_shadows', True), ('shadow_pool_size', '1024'), ('use_volumetric_lights', True)):
+        if hasattr(e, attr):
+            try: setattr(e, attr, val)
+            except (TypeError, AttributeError): pass
+    r.use_persistent_data = True   # compiled shaders survive the frame loop: the first frame of a scene pays the compile
+    print(f'RENDER ENGINE {want} | taa {e.taa_render_samples} spp', flush=True)
+
+
 def tier(sc, name, device=None):
     if name in LOCAL:   # mid / preview: the hq tier + farm_hq's per-shot fixes, then local resolution and samples
         tier(sc, 'hq', device=device); hq_shots(sc)
@@ -840,7 +868,7 @@ def tier(sc, name, device=None):
         sc.compositing_node_group = None
     r.resolution_x, r.resolution_y = (v // 2 for v in frame_size(sc))   # B1: half of the story frame (default 540x960)
     r.image_settings.file_format = 'PNG'
-    r.engine = 'CYCLES'   # the only engine this pipeline renders with: Workbench and EEVEE both need a GL context,
+    r.engine = 'CYCLES'   # default; --engine eevee swaps in EEVEE at the end of this function (opt-in, needs EGL on a headless box)
     sc.cycles.denoiser = 'OPENIMAGEDENOISE'   # Blender's default denoiser is OptiX on an NVIDIA card, and Colab's bpy
     # ships no OptiX denoise library: every tier must use OIDN, which is GPU-agnostic. LOOK_DENOISE_GPU=0 forces the CPU.
     if os.environ.get('LOOK_DENOISE_GPU', '1') != '0':   # same OIDN on the card: same image, minus the CPU pass per frame
@@ -865,6 +893,9 @@ def tier(sc, name, device=None):
             sc.cycles.max_bounces = 8; sc.cycles.diffuse_bounces = 4; sc.cycles.glossy_bounces = 4
             r.use_motion_blur = True; r.motion_blur_shutter = 0.35   # short shutter: snappy Roblox moves stay crisp, fast ones streak a little
         if atmosphere or name == 'hq': _bloom(sc, atmosphere=atmosphere)
+    if engine_choice() == 'eevee':
+        _eevee(sc, name)
+        return
     want = device or os.environ.get('RENDER_DEV')
     pr = bpy.context.preferences.addons['cycles'].preferences
     for dev in [want] if want else ['OPTIX', 'CUDA', 'HIP', 'METAL', 'ONEAPI']:   # auto: first GPU backend with a device
