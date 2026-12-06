@@ -1,6 +1,6 @@
 """Baked R6 effects. World points are metres; colors are hex or linear RGB.
 
-Emission shaders render in Cycles; matching diffuse colors render in Workbench.
+Emission shaders render in EEVEE; matching diffuse colors render in Workbench.
 All effects return lists of their created objects, including lights.
 """
 import math
@@ -170,8 +170,6 @@ def beam_flames(sc, start_point, end_point, f0, f1, color, size, seed=31):
     import random
     if not (AURA_DIR / f'{AURA_TONGUES[0]}.png').exists(): return []
     rnd = random.Random(seed + f0); S0, S1 = Vector(start_point), Vector(end_point); d = S1 - S0; L = d.length; z = d.normalized()
-    try: sc.cycles.transparent_max_bounces = max(sc.cycles.transparent_max_bounces, 64)
-    except AttributeError: pass
     objects = []; seg = 1.6; n = max(2, int(math.ceil(L / seg * 1.5)))
     for i in range(n):
         u0 = i / n; mat = _sprite_material(AURA_TONGUES[i % len(AURA_TONGUES)], color, 5.0, 1.0)
@@ -385,10 +383,6 @@ def aura(sc, ch, f0, f1, color='#FFBF32', tongues=14, seed=7):
         return aura_shells(sc, ch, f0, f1, color)
     import random
     rnd = random.Random(seed + f0); S_ = 0.5; objects = []
-    try:   # 10+ overlapping see-through cards exceed Cycles' 8 transparent bounces -> rays end BLACK (dark smear on the face, R178)
-        sc.cycles.transparent_max_bounces = max(sc.cycles.transparent_max_bounces, 64)
-    except AttributeError:
-        pass
     def face_cam(obj, base):
         cam = sc.camera
         if cam is None: return
@@ -474,7 +468,7 @@ def _dust_burst_v1(sc, point, frame, k=1.0):
 
 
 def window_dust(sc, info):
-    """At most 36 drifting emissive mesh instances, within 1.8 m of interior windows; tier() enables them only in Cycles."""
+    """At most 36 drifting emissive mesh instances, within 1.8 m of interior windows; tier() enables them only in the heavier tiers."""
     if info.get('outdoor') or not info.get('windows'): return []
     existing = [o for o in sc.objects if o.name.startswith('VFX window dust')]
     if existing: return existing
@@ -524,7 +518,6 @@ def weather(sc, info, kind='none'):
             obj = _sphere(prefix, (0, 0, 0), 1, material)
         radius = rnd.uniform(.018, .04)
         obj.scale = (.006, .006, .13) if rain else (radius,) * 3
-        obj.cycles.use_motion_blur = False  # A fall-cycle reset must not become an upward streak in HQ.
         obj.hide_render = True; obj.hide_select = True
         obj.visible_shadow = obj.visible_diffuse = obj.visible_glossy = False
         x, y = cx+rnd.uniform(-width, width), cy+rnd.uniform(-depth, depth)
@@ -541,7 +534,7 @@ def weather(sc, info, kind='none'):
 
 
 def _decal_material(name, inner, outer_alpha=0.0, spokes=14, seed=3, cracks_only=False):
-    """Scorched ground decal: dark centre fading out radially, with radial CRACK spokes (procedural, both draft and Cycles)."""
+    """Scorched ground decal: dark centre fading out radially, with radial CRACK spokes (procedural, every tier)."""
     m = bpy.data.materials.get(name)
     if m:
         return m
@@ -583,7 +576,7 @@ def _decal_material(name, inner, outer_alpha=0.0, spokes=14, seed=3, cracks_only
 def _bowl_material():
     """The creator's reference (DBZ crater seen from above): a deep brown bowl with dark radial striations from the rim to a darker
     centre, inside a pale, blown-out ring of sand. Unit-disc decal: bowl r < .62, pale ring .62 - 1.0 fading out. Diffuse + transparent
-    (renders the same in Workbench/EEVEE and Cycles)."""
+    (renders the same in Workbench and EEVEE)."""
     name = 'VFX crater bowl'
     m = bpy.data.materials.get(name)
     if m: return m
@@ -712,16 +705,14 @@ def _dust_ring_v1(sc, point, frame, radius):
 
 def _smoke_column_v1(sc, point, frame, hold=1.0, radius=1.1, fps=24, seed=4):
     """Thick dust that hangs ~`hold` s round a landing figure, so the character is revealed standing in the smoke. SOFT cloud
-    sprites (the aura's smoke cards: alpha-textured, additive-looking), NOT opaque spheres: in Cycles HQ the spheres merged into one
+    sprites (the aura's smoke cards: alpha-textured, additive-looking), NOT opaque spheres: in the farm pass the spheres merged into one
     flat beige blob that hid the figure. A few puffs sit on the figure and go in the first 8 frames; the rest ring it, rise, break
     up and fade. Cards face the active shot camera (baked after the cameras)."""
     import random
     if not (AURA_DIR / f'{AURA_CLOUDS[0]}.png').exists():   # no sprite assets: the old spheres
         return _smoke_spheres(sc, point, frame, hold, radius, fps, seed)
     rnd = random.Random(seed + frame); objects = []; P = Vector((point[0], point[1], 0)); n = max(8, int(hold * fps))
-    try: sc.cycles.transparent_max_bounces = max(sc.cycles.transparent_max_bounces, 64)
-    except AttributeError: pass
-    for i in range(10):   # few, translucent cards: 16 overlapping ones summed to one opaque flat blob in Cycles (additive)
+    for i in range(10):   # few, translucent cards: 16 overlapping ones summed to one opaque flat blob (additive)
         a = i * math.tau / 10 + rnd.uniform(-.2, .2); r = radius * rnd.uniform(.8, 1.7) if i >= 3 else radius * rnd.uniform(0, .3)
         z0 = rnd.uniform(0, .5) if i >= 4 else rnd.uniform(.2, 1.2)
         life = 8 if i < 3 else n + rnd.randint(0, 6); size = rnd.uniform(1.2, 1.9)
@@ -890,15 +881,11 @@ def sprite(sc, name, tex, point, f0, f1, size, color='#FFFFFF', strength=8.0, sc
     it turns round it toward the camera (beams, streaks; may be callable(frame)), or normal = a fixed world normal (shock rings).
     toward = metres pulled toward the camera (so a body does not cut the card). span = (first, last) frame it is alive inside the
     f0..f1 visibility window (default all of it). depth = metres the card's MESH sits in front of its origin: cards stacked on one
-    point need different depths (Cycles shades only one of several coplanar see-through cards), while every origin stays on the point."""
+    point need different depths (one of several coplanar see-through cards shades at a time), while every origin stays on the point."""
     view = view or _viewer(sc); t0, t1 = span or (f0, f1); fps = sc.render.fps; V = Vector(vel)
-    try: sc.cycles.transparent_max_bounces = max(sc.cycles.transparent_max_bounces, 64)   # stacked see-through cards must not end black
-    except AttributeError: pass
     obj = _card(name, 1, 1, _sprite_material(tex, color, strength, alpha_k, mode, soft=True), center=True, uv=uv)
     obj.visible_shadow = obj.visible_diffuse = obj.visible_glossy = False
     for v in obj.data.vertices: v.co.y = -depth   # local -Y looks at the camera (or along the fixed normal)
-    try: obj.cycles.use_motion_blur = False   # a respawning / spinning card must not smear
-    except AttributeError: pass
     _life(obj, f0, f1)
     for f in range(f0, f1 + 1):
         if not t0 <= f <= t1:

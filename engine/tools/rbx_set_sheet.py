@@ -1,4 +1,4 @@
-"""rbx_set_sheet.py - evidence sheet for the imported Roblox sets: per set a Cycles look still (9:16 medium-wide, one standing R6 character
+"""rbx_set_sheet.py - evidence sheet for the imported Roblox sets: per set an EEVEE look still (9:16 medium-wide, one standing R6 character
 for scale) next to the Studio thumbnail. Plain python:  python tools/rbx_set_sheet.py [tag ...]  -> assets/rbxsets/sheet.jpg + <set>/preview.jpg
 Blender worker (one set):  blender -b --factory-startup --offline-mode -P tools/rbx_set_sheet.py -- <set dir>"""
 import json, math, subprocess, sys
@@ -35,7 +35,7 @@ def worker(sdir):
     cam.location = (cx, cy, 1.6 + 0.12 * Wd); tgt = Vector((cx, (y0 + y1) / 2, 0.6))
     cam.rotation_euler = (tgt - cam.location).to_track_quat('-Z', 'Y').to_euler()
     look.tier(sc, 'look'); sc.render.resolution_x, sc.render.resolution_y = 540, 960; sc.render.resolution_percentage = 100
-    sc.cycles.samples = 48; sc.render.filepath = str(Path(sdir) / 'preview.png'); bpy.ops.render.render(write_still=True)
+    sc.eevee.taa_render_samples = 48; sc.render.filepath = str(Path(sdir) / 'preview.png'); bpy.ops.render.render(write_still=True)
     (Path(sdir) / 'counts.json').write_text(json.dumps(r['info']['counts'])); print('SHEET_OK', sdir, 'char at', spot, 'bounds', r['bounds'], r['info']['counts'])
 
 

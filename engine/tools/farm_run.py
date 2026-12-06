@@ -392,7 +392,7 @@ def main():
     ap.add_argument('--frames', help='a-b: render only this frame range of --scene (re-render a moment, not the whole scene)')
     ap.add_argument('--blend', help='render ANY .blend (e.g. an MG scene built with docs/MG_API.md) instead of a story scene; needs --frames')
     ap.add_argument('--res', help='WxH output size, e.g. 960x540 (default: the story 9:16 1080x1920 via 67 %% + upscale)')
-    ap.add_argument('--spp', type=int, help='Cycles samples (default 64, --full 128)')
+    ap.add_argument('--spp', type=int, help='EEVEE samples (default 64, --full 128)')
     ap.add_argument('--turntable', help='N:F orbit the camera 360 deg in N frames around the cast at scene frame F (with --scene; MG turntables)')
     ap.add_argument('--env', action='append', default=[], help='K=V passed to Blender on the farm (evidence switches, e.g. LOOK_SHAFT_KEEP=1)')
     ap.add_argument('--alpha', action='store_true', help='whole cast on a transparent background + shadow-catcher floor, 16-bit RGBA PNG + hq_alpha.mov (motion graphics)')

@@ -1,5 +1,5 @@
 """blender -b shorts/<n>/build/scene.blend -P tools/outdoor_sky_check.py -- <out_prefix> [yaw_deg] : head-height low-angle plates of the sky/backdrop in
-all three skies (day/sunset/night), Cycles 16 spp, to eyeball horizon, hills and stars."""
+all three skies (day/sunset/night), EEVEE 16 spp, to eyeball horizon, hills and stars."""
 import bpy, sys, math
 from pathlib import Path
 sys.path.insert(0, str(Path(bpy.data.filepath).resolve().parents[3]))
@@ -8,7 +8,7 @@ a = sys.argv[sys.argv.index('--') + 1:]; sc = bpy.context.scene
 cam = bpy.data.objects.new('chk', bpy.data.cameras.new('chk')); sc.collection.objects.link(cam)
 yaw = math.radians(float(a[1])) if len(a) > 1 else 0
 cam.location = (7, -9, 1.5); cam.rotation_euler = (math.radians(88), 0, yaw); cam.data.lens = 24; sc.camera = cam
-sc.render.engine = 'CYCLES'; sc.cycles.samples = 16; sc.cycles.device = 'CPU'; sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = 540, 960, 100
+sc.render.engine = 'BLENDER_EEVEE_NEXT' if 'BLENDER_EEVEE_NEXT' in [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items] else 'BLENDER_EEVEE'; sc.eevee.taa_render_samples = 16; sc.render.resolution_x, sc.render.resolution_y, sc.render.resolution_percentage = 540, 960, 100
 for o in list(bpy.data.objects):
     if o.type == 'CAMERA' and o is not cam: o.hide_render = True
 for kind in ('day', 'sunset', 'night'):

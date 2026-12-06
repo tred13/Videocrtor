@@ -1,6 +1,6 @@
-"""story.py <story.json> [--tier none|draft|look|final|mid|preview] [--engine cycles|eevee] [--only k] [--jobs n] [--frames a-b] [--no-lint] - multi-location stories (tools/story_lint.py runs first).
---engine eevee renders with EEVEE over EGL instead of Cycles (opt-in; needs a GPU and libEGL on the box).
-Local GPU tiers: mid (hq look, 50 % + 32 spp + OIDN, upscaled to 1080x1920) and preview (same at 8 spp); --frames a-b renders only
+"""story.py <story.json> [--tier none|draft|look|final|mid|preview] [--only k] [--jobs n] [--frames a-b] [--no-lint] - multi-location stories (tools/story_lint.py runs first).
+Every tier renders with EEVEE over EGL (the headless GPU path on Colab).
+Local GPU tiers: mid (hq look, 50 % + 32 spp, upscaled to 1080x1920) and preview (same at 8 spp); --frames a-b renders only
 frames a..b of each scene (timing / spot checks: no scene video, no join); mid/preview frames resume after a stop.
 story.json = {'title', 'cast': [{name, shirt, pants, hair, skin, hair_style, face}],      # looks, shared by every scene
               'scenes': [{'set': {...}, 'seconds': s, 'cast': [{'name', 'at', 'yaw', 'face'}], 'props', 'beats', 'shots'}]}
@@ -46,7 +46,6 @@ def main():
     looks = {c['name']: c for c in story['cast']}
     jobs = int(sys.argv[sys.argv.index('--jobs') + 1]) if '--jobs' in sys.argv else 3   # scenes build in parallel (24 cores)
     rng = frames_arg(sys.argv)
-    engine = sys.argv[sys.argv.index('--engine') + 1] if '--engine' in sys.argv else None   # cycles (default) or eevee
     inherited = {key: story[key] for key in ('look', 'set', 'blood', 'bruises') if key in story}
     scenes = look.contrast_moods([{**inherited, **scene} for scene in story['scenes']])
     seed = story.get('seed', zlib.crc32(story['title'].encode('utf-8')))
@@ -69,7 +68,7 @@ def main():
         t0 = time.time()
         print(f's{k:02d} start {tier} {time.strftime("%H:%M:%S")} | progress below, full log in {sd / "log.txt"}', flush=True)
         cmd = [BL, '-b', '--factory-startup', '--offline-mode', '--python-exit-code', '1', '-P', str(E / 'build.py'), '--',
-               str(sd / 'short.json'), '--tier', tier, *rng, *(['--engine', engine] if engine else [])]
+               str(sd / 'short.json'), '--tier', tier, *rng]
         buf = []   # streamed, never captured: a silent Colab cell reads as a hang (22 min with no output)
         with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, cwd=E) as p:
             for line in p.stdout:

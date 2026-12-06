@@ -18,7 +18,7 @@ Ceilings/roofs (big parts above 2.8 m) are dropped so the engine's lights and ca
 | 80357374294978 | small_park | 153 | 0 MeshPart (0 meshes found, 0 boxed) | 72 (box) | 0 (0 placed, 0 skipped) | 0+0 | 21 |
 | 99737730854131 | classroom_furniture_pack | 1046 | 0 MeshPart (0 meshes found, 0 boxed) | 4 (box) | 0 (0 placed, 0 skipped) | 9+0 | 62 |
 
-Evidence: `sheet.jpg` (Cycles look still with one R6 character + Studio thumbnail + counts), `<set>/preview.jpg`, `<set>/thumb.png`.
+Evidence: `sheet.jpg` (EEVEE look still with one R6 character + Studio thumbnail + counts), `<set>/preview.jpg`, `<set>/thumb.png`.
 
 ## Add a set (about 3 min each)
 1. MCP `search_asset` (scope creator_store, priceFilter free, assetType Model), pick a model made of Parts (description says "N parts, no/few meshes/unions").

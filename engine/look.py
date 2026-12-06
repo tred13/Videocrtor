@@ -1,9 +1,10 @@
 """look.py - lighting/colour presets + render tiers.
 Preset 'soft_window' = Codex cook20 lights (positions scaled by sets.K, energy x K^2 to keep the same light on the subject),
-AgX Medium High Contrast, exposure -0.25. Tiers: draft (Workbench), look (Cycles 8 spp 50%), final (Cycles 32 spp 100%),
-hq (cloud farm look), mid / preview (the hq look on the local GPU at 50 %, 32 / 8 spp + OIDN, resumable, upscaled to 1080x1920).
+AgX Medium High Contrast, exposure -0.25. Every tier renders with EEVEE over EGL (the headless GPU path on Colab):
+draft / look at 50 %, final at 100 %, hq native 1080x1920 at 64 spp with motion blur and bloom,
+mid / preview the hq look on the local GPU at 50 % with 32 / 8 spp, resumable, upscaled to 1080x1920.
 Look/final/HQ concentrate light on the cast; draft retains the base lighting and grade."""
-import os, math, sys, time
+import os, math, time
 try:
     import bpy
 except ModuleNotFoundError as error:
@@ -82,7 +83,7 @@ SKIES = {   # R152 graded sky: (stop, linear rgb) from the horizon (0) to the ze
 
 
 def _sky(sc, kind, strength=None):
-    """World shader = horizon-to-zenith gradient on the view direction (identical in EEVEE/Cycles, so draft and look/final agree) + stars at night."""
+    """World shader = horizon-to-zenith gradient on the view direction (identical in draft and look/final, so both agree) + stars at night."""
     stops, st = SKIES[kind]
     if sc.world is None: sc.world = bpy.data.worlds.new('World')
     w = sc.world; w.use_nodes = True; nt = w.node_tree; nt.nodes.clear()
@@ -122,7 +123,7 @@ def apply_auto(sc, info):
     side = max(ws, key=ws.get) if ws else 'right'
     sdir = {'right': Vector((1, -0.35, 0)), 'left': Vector((-1, -0.35, 0)), 'back': Vector((0.35, 1, 0)), 'front': Vector((0.35, -1, 0))}[side]
     if t == 'night':   # readable night (reference blizzard look): blue moon key, blue sky glow, warm practical lamps
-        _light('Moon', 'SUN', Vector((6, 4, 12)), (0, 0, 0), 0.35, (.5, .64, 1.0), 2)   # sun 1.3 = daylight in Cycles
+        _light('Moon', 'SUN', Vector((6, 4, 12)), (0, 0, 0), 0.35, (.5, .64, 1.0), 2)   # sun 1.3 = daylight in the render
         if out:
             for i, lp in enumerate(info.get('lamps', [])):   # downward pools of warm light, darkness between them
                 o = _light(f'Street lamp {i}', 'SPOT', lp, (lp[0], lp[1], 0), 2600, (1, .7, .4))
@@ -181,7 +182,7 @@ def apply(sc, preset='soft_window', info=None):
 
 
 def neutral_bounce(sat=0.25):
-    """Green ground/grass/leaves look green to the CAMERA but bounce near-grey light (Cycles Light Path): faces in parks read
+    """Green ground/grass/leaves look green to the CAMERA but bounce near-grey light (Light Path node): faces in parks read
     green otherwise (critic R151 + REPEAT R200 frames 13/15/16). Only plain-colour green Principled materials; idempotent."""
     import bpy
     for m in bpy.data.materials:
@@ -411,6 +412,8 @@ def _bloom(sc, strength=0.35, threshold=1.0, atmosphere=False):
     if sc.get('lowkey_active'):
         for layer in sc.view_layers:
             layer.use_pass_object_index = True; layer.use_pass_diffuse_color = True; layer.update_render_passes()
+    if atmosphere:
+        for layer in sc.view_layers: layer.use_pass_mist = True; layer.update_render_passes()
     rl = ng.nodes.new('CompositorNodeRLayers'); gl = ng.nodes.new('CompositorNodeGlare'); out = ng.nodes.new('NodeGroupOutput')
     for k, v in (('Type', 'Fog Glow'), ('Quality', 'High'), ('Threshold', threshold), ('Strength', strength), ('Size', .9 if sc.get('big_beam') else 0.6)):
         gl.inputs[k].default_value = v
@@ -421,7 +424,7 @@ def _bloom(sc, strength=0.35, threshold=1.0, atmosphere=False):
         if sc.get('lowkey_active') or sc.get('daylight_active'):
             amount *= .65
             color = tuple(c * .45 for c in color)
-        for layer in sc.view_layers: layer.use_pass_mist = True
+        for layer in sc.view_layers: layer.use_pass_object_index = True; layer.use_pass_diffuse_color = True; layer.update_render_passes()
         if sc.world is None: _world(sc, (0, 0, 0), 0)
         sc.world.mist_settings.start = 8 if sc.get('look_outdoor') else 2
         sc.world.mist_settings.depth = 45 if sc.get('look_outdoor') else 14
@@ -686,7 +689,6 @@ def _daylight(sc, enabled):
 
 
 LOCAL = {'mid': 32, 'preview': 8}   # local GPU tiers -> spp: the cloud hq look at 50 % (540x960), Lanczos to 1080x1920 at assembly
-LOCAL_THRESHOLD = {'mid': 0.02, 'preview': 0.05}   # adaptive stop for those caps: clean pixels finish early, the spp stays the ceiling
 
 
 def alpha_mode(sc, keep, shadow=True):
@@ -734,8 +736,6 @@ def turntable(sc, frame, keep=None):
 
 def hq_shots(sc):
     """What farm_hq.py does per shot on top of the hq tier (shared by the local mid/preview tiers)."""
-    for o in bpy.data.objects:   # R211: camera motion blur ghosted whole frames at cuts (critic R206 frame 9: a marker cut samples the
-        if o.type == 'CAMERA': o.cycles.use_motion_blur = False   # next camera outside its shot); moves are slow push-ins, characters still blur
     return 0 if os.environ.get('LOOK_SHAFT_KEEP') == '1' else shafts_off_in_front(sc)   # env = evidence only: the pre-R224 milky veil
 
 
@@ -806,22 +806,12 @@ def upscale(out, up, size=(1080, 1920)):
     return Path(out), ['-vf', f'scale={size[0]}:{size[1]}:flags=lanczos']
 
 
-def engine_choice():
-    """--engine cycles|eevee (or RENDER_ENGINE). Cycles is the default: EEVEE needs a live GL context, which a headless
-    Linux box only has through EGL (a GPU driver plus libEGL), so it stays opt-in and every other tier is untouched."""
-    a = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:]
-    for i, v in enumerate(a):
-        if v == '--engine' and i + 1 < len(a): return a[i + 1].strip().lower()
-        if v.startswith('--engine='): return v.split('=', 1)[1].strip().lower()
-    return os.environ.get('RENDER_ENGINE', 'cycles').strip().lower()
-
-
-def _eevee(sc, name):
-    """EEVEE path (opt-in). Same scene, lights and compositor bloom; a raster pass instead of path tracing.
-    It has no bounce controls and no OIDN, so edge softness comes from the light sizes already in the set."""
+def _engine(sc, name):
+    """EEVEE is the renderer: a raster pass over EGL, the only path that runs on a headless GPU box (Colab T4).
+    There are no bounce controls and no OIDN here, so edge softness comes from the light sizes already in the set."""
     ids = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties['engine'].enum_items]
     want = next((i for i in ('BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE') if i in ids), None)
-    if want is None: raise SystemExit(f'--engine eevee: this Blender has no EEVEE (engines {ids})')
+    if want is None: raise SystemExit(f'this Blender has no EEVEE (engines {ids})')
     r = sc.render; r.engine = want
     e = sc.eevee
     e.taa_render_samples = {'draft': 16, 'look': 16, 'preview': 24, 'mid': 32, 'final': 48, 'hq': 64}.get(name, 32)
@@ -837,8 +827,8 @@ def _eevee(sc, name):
 def tier(sc, name, device=None):
     if name in LOCAL:   # mid / preview: the hq tier + farm_hq's per-shot fixes, then local resolution and samples
         tier(sc, 'hq', device=device); hq_shots(sc)
-        sc.render.resolution_percentage, sc.cycles.samples = 50, LOCAL[name]
-        sc.cycles.adaptive_threshold = LOCAL_THRESHOLD[name]
+        sc.render.resolution_percentage, sc.eevee.taa_render_samples = 50, LOCAL[name]
+        sc.render.use_motion_blur = False   # at 8-32 spp a blur pass smears frames across cuts (R211) and costs a full extra pass
         return
     r = sc.render
     atmosphere = name != 'draft' and os.environ.get('LOOK_ATMOSPHERE', '1') != '0'
@@ -868,44 +858,9 @@ def tier(sc, name, device=None):
         sc.compositing_node_group = None
     r.resolution_x, r.resolution_y = (v // 2 for v in frame_size(sc))   # B1: half of the story frame (default 540x960)
     r.image_settings.file_format = 'PNG'
-    r.engine = 'CYCLES'   # default; --engine eevee swaps in EEVEE at the end of this function (opt-in, needs EGL on a headless box)
-    sc.cycles.denoiser = 'OPENIMAGEDENOISE'   # Blender's default denoiser is OptiX on an NVIDIA card, and Colab's bpy
-    # ships no OptiX denoise library: every tier must use OIDN, which is GPU-agnostic. LOOK_DENOISE_GPU=0 forces the CPU.
-    if os.environ.get('LOOK_DENOISE_GPU', '1') != '0':   # same OIDN on the card: same image, minus the CPU pass per frame
-        try: sc.cycles.denoising_use_gpu = True
-        except AttributeError: pass   # Blender < 4.1 has no switch; the GPU denoiser also falls back to the CPU by itself
-    sc.cycles.use_light_tree = True   # already Blender's default for a new scene: pinned so the many-light sets keep it
-    sc.cycles.caustics_reflective = sc.cycles.caustics_refractive = False   # Cycles ships them ON; nothing in these blocky sets (no glass, no water) shows them, and they are a classic firefly + sample cost. Off in every tier.
-    sc.cycles.denoising_input_passes = 'RGB_ALBEDO_NORMAL'   # pinned, not left to the build's default: OIDN at 32 spp smears faces without albedo+normal
-    sc.cycles.blur_glossy = 1.0   # Filter Glossy: softens the glossy noise path; pinned because the scenes never want a sharp glossy noise pattern
-    if name == 'draft':
-        sc.cycles.use_denoising = True; sc.cycles.max_bounces = 2; sc.cycles.diffuse_bounces = 2; sc.cycles.glossy_bounces = 1
-        sc.cycles.samples, r.resolution_percentage = 32, 50
-        sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.06   # flat walls finish early, faces/edges still reach 32
-        r.use_persistent_data = True
-    else:
-        sc.cycles.use_denoising = True; sc.cycles.max_bounces = 6; sc.cycles.diffuse_bounces = 3; sc.cycles.glossy_bounces = 3
-        r.use_persistent_data = True
-        sc.cycles.samples, r.resolution_percentage = (8, 50) if name == 'look' else (32, 100)
-        if name == 'hq':   # TRUE high quality (cloud A100s): native 1080x1920, 128 spp + denoise, motion blur, bloom on highlights
-            (r.resolution_x, r.resolution_y), r.resolution_percentage = frame_size(sc), 100
-            sc.cycles.samples = 128; sc.cycles.use_adaptive_sampling = True; sc.cycles.adaptive_threshold = 0.01
-            sc.cycles.max_bounces = 8; sc.cycles.diffuse_bounces = 4; sc.cycles.glossy_bounces = 4
-            r.use_motion_blur = True; r.motion_blur_shutter = 0.35   # short shutter: snappy Roblox moves stay crisp, fast ones streak a little
-        if atmosphere or name == 'hq': _bloom(sc, atmosphere=atmosphere)
-    if engine_choice() == 'eevee':
-        _eevee(sc, name)
-        return
-    want = device or os.environ.get('RENDER_DEV')
-    pr = bpy.context.preferences.addons['cycles'].preferences
-    for dev in [want] if want else ['OPTIX', 'CUDA', 'HIP', 'METAL', 'ONEAPI']:   # auto: first GPU backend with a device
-        try: pr.compute_device_type = dev
-        except TypeError: continue   # backend not in this Blender build
-        pr.get_devices()
-        for d in pr.devices: d.use = d.type == dev
-        if any(d.use for d in pr.devices):
-            sc.cycles.device = 'GPU'
-            print('RENDER DEVICE', dev, '|', ', '.join(d.name for d in pr.devices if d.use), flush=True)
-            break
-    else:
-        print('WARNING no', want or 'OPTIX/CUDA/HIP/METAL/ONEAPI', 'GPU, rendering on CPU (slow)', flush=True)
+    _engine(sc, name)
+    r.resolution_percentage = 50 if name in ('draft', 'look') else 100
+    if name == 'hq':   # TRUE high quality: native 1080x1920 at 64 spp, motion blur, bloom on highlights
+        (r.resolution_x, r.resolution_y), r.resolution_percentage = frame_size(sc), 100
+        r.use_motion_blur = True; r.motion_blur_shutter = 0.35   # short shutter: snappy Roblox moves stay crisp, fast ones streak a little
+    if atmosphere or name == 'hq': _bloom(sc, atmosphere=atmosphere)
